@@ -1,5 +1,5 @@
 import mammoth from "mammoth";
-import { PDFParse } from "pdf-parse";
+import type { PDFParse } from "pdf-parse";
 import { zodTextFormat } from "openai/helpers/zod";
 import type { ResponseInputContent } from "openai/resources/responses/responses";
 import { z } from "zod";
@@ -34,8 +34,10 @@ function textContent(text: string): ResponseInputContent[] {
 }
 
 async function readPdf(data: Buffer, filename: string): Promise<{ content: ResponseInputContent[]; vision: boolean }> {
-  const pdf = new PDFParse({ data: new Uint8Array(data) });
+  let pdf: PDFParse | undefined;
   try {
+    const { PDFParse: PdfReader } = await import("pdf-parse");
+    pdf = new PdfReader({ data: new Uint8Array(data) });
     const result = await pdf.getText();
     const scanned = result.text.replace(/--\s*\d+\s+of\s+\d+\s*--/g, "").trim().length < 45 ||
       result.pages.some((page) => page.text.trim().length < 12);
@@ -51,8 +53,8 @@ async function readPdf(data: Buffer, filename: string): Promise<{ content: Respo
         }
       } catch { /* OpenAI can render the source PDF when local rendering is unavailable. */ }
     }
-  } catch { /* Let OpenAI render a PDF the local parser could not extract. */ }
-  finally { await pdf.destroy().catch(() => undefined); }
+  } catch { /* Let OpenAI render a PDF the local parser could not open or extract. */ }
+  finally { if (pdf) await pdf.destroy().catch(() => undefined); }
   return {
     content: [{ type: "input_file", filename, file_data: "data:application/pdf;base64," + data.toString("base64") }],
     vision: true,
