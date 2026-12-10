@@ -1,9 +1,14 @@
 import { z } from "zod";
 
-export const PIPELINE = ["New", "Shortlisted", "Contacted", "Rejected"] as const;
+export const PIPELINE = ["New", "Shortlisted", "On hold", "Contacted", "Rejected"] as const;
 export const STATUSES = [...PIPELINE, "Needs review"] as const;
 export const statusSchema = z.enum(STATUSES);
 export type Status = z.infer<typeof statusSchema>;
+
+/** Decisions a recruiter can record from a voice or typed note. */
+export const DECISIONS = ["Shortlisted", "On hold", "Rejected"] as const;
+export const decisionSchema = z.enum(DECISIONS);
+export type Decision = z.infer<typeof decisionSchema>;
 
 export const idSchema = z.uuid();
 const text = (length: number) => z.string().trim().max(length);
@@ -64,6 +69,7 @@ export const shortlistSchema = z.object({
   expectedUpdatedAt: z.iso.datetime().optional(),
   ticket: z.string().max(4096).nullable(),
   transcript: text(10000).min(1),
+  decision: decisionSchema.default("Shortlisted"),
   fields: resumeFields.extend(internshipFields.shape).refine(validDates, datesInOrder),
 });
 

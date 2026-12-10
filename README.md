@@ -1,6 +1,8 @@
 # Rizurf Hiring
 
-Rizurf Hiring is an internship recruitment workspace. Upload PDF or Word resumes, review the extracted details, and use a recorded or typed note to fill a shortlist form. Recruiters approve the form before it changes a candidate’s status.
+Rizurf Hiring is an internship recruitment workspace. Applicants submit PDF or Word resumes at **/apply**; recruiters review the extracted details and record a decision by voice or typed note. Saying **shortlist**, **hold** (or keep in view) or **reject** pre-selects that decision, and the recruiter confirms the form before it changes the candidate’s status to Shortlisted, On hold or Rejected.
+
+The workspace navigation has **Home** and **Candidates**. The upload page (`/upload`) is no longer in the navigation; it opens when a recruiter reviews an application or attaches a resume from a voice note, and can still be visited directly to add resumes in bulk.
 
 ## Run locally
 
@@ -53,7 +55,7 @@ The browser sends at most 2 MiB per upload request. The server forwards each chu
 
 ## Where files and records go
 
-Share **/apply** with applicants. They can submit a PDF or DOCX résumé up to 10 MB without signing in. Rizurf stores the file in the admin Drive and lists the application under **Needs review** with the requested role and dates. Recruiters sign in with Google to review files or shortlist applicants.
+Share **/apply** with applicants. They can submit a PDF or DOCX resume up to 10 MB without signing in. Rizurf stores the file in the admin Drive and lists the application under **Needs review** with the requested role and dates. Recruiters sign in with Google to review files or shortlist applicants.
 
 ~~~text
 Rizurf Hiring/
@@ -74,7 +76,7 @@ Rizurf Hiring/
 
 ## Verify the app
 
-The browser suite uses a real Next.js production build and Chromium MediaRecorder with a fixture microphone and simulated Google and OpenAI responses. It uses an Auth.js-signed test session and verifies Drive and Sheets writes in the fixtures. It covers a large PDF, a DOCX, a scanned PDF with retry, date and candidate matching, shortlisting, CSV and Excel, role checks, and the typed fallback.
+The browser suite uses a real Next.js production build and Chromium MediaRecorder with a fixture microphone and simulated Google and OpenAI responses. It uses an Auth.js-signed test session and verifies Drive and Sheets writes in the fixtures. It covers a large PDF, a DOCX, a scanned PDF with retry, date and candidate matching, shortlist, hold and reject decisions, CSV and Excel, role checks, and the typed fallback.
 
 ~~~powershell
 npm run typecheck

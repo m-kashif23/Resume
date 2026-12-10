@@ -3,8 +3,10 @@ import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { AppError } from "@/lib/errors";
 import { endFromDuration, localDate } from "@/lib/dates";
-import { dateSchema } from "@/lib/schemas/candidate";
+import { dateSchema, type Decision } from "@/lib/schemas/candidate";
 import { openAI } from "./client";
+
+const spokenDecisions = { shortlist: "Shortlisted", hold: "On hold", reject: "Rejected" } as const satisfies Record<string, Decision>;
 
 const output = z.object({
   candidateName: z.string(),
@@ -12,6 +14,7 @@ const output = z.object({
   internshipStart: z.string().nullable(),
   internshipEnd: z.string().nullable(),
   recruiterNotes: z.string().nullable(),
+  decision: z.enum(["shortlist", "hold", "reject"]).nullable(),
 });
 
 const validated = output.extend({
@@ -20,6 +23,7 @@ const validated = output.extend({
   internshipStart: dateSchema.nullable(),
   internshipEnd: dateSchema.nullable(),
   recruiterNotes: z.string().trim().max(6000).nullable(),
+  decision: z.enum(["shortlist", "hold", "reject"]).nullable().transform((value) => value ? spokenDecisions[value] : null),
 });
 export type VoiceFields = z.infer<typeof validated>;
 
@@ -30,7 +34,8 @@ export async function transcribeVoice(data: Buffer, filename: string, mimeType: 
     file: await toFile(data, filename, { type: mimeType }),
     model: transcribeModel,
     response_format: "json",
-    prompt: "An internship recruiter is recording a shortlist note. Preserve candidate names, job titles, and dates as spoken.",
+    prompt: "An internship recruiter is recording a hiring decision: shortlist, put on hold, or reject a candidate. " +
+      "Preserve candidate names, job titles, and dates as spoken.",
   });
   let result;
   try {
@@ -57,6 +62,12 @@ export async function extractVoice(transcript: string) {
     "Example: 2027-01-12 for six months ends 2027-07-11. Honor an explicit end date when stated.",
     "If only a duration is given and there is no resolvable start date, leave both dates null.",
     "Return only an explicitly stated position, the spoken candidate name (empty string if absent), and extra recruiter comments.",
+    "Set decision to the hiring decision the recruiter states for this candidate:",
+    "'shortlist' to shortlist, accept, select, or move the candidate forward;",
+    "'hold' to put on hold, keep in view (KIV), waitlist, or decide later;",
+    "'reject' to reject, decline, or not proceed because the candidate is not suitable.",
+    "Respect negation, so 'do not reject, keep on hold' is 'hold'. Use null when no decision is stated.",
+    "Leave the decision words out of recruiterNotes unless they include a reason worth keeping.",
     "Keep names in their original transliteration. Return null for unstated fields and avoid inventing facts.",
   ].join(" ");
   const response = await openAI().responses.parse({

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, House, LogOut, Mic, Upload, Users } from "lucide-react";
+import { ChevronDown, House, LogOut, Mic, Users } from "lucide-react";
 import type { Viewer } from "@/lib/access";
 import { logout } from "@/app/actions";
 import { Brand } from "./brand";
@@ -11,9 +11,8 @@ import { Avatar } from "./ui";
 import { useVoice, VoiceWorkspace } from "./voice-workspace";
 
 const links = [
-  { title: "Home", href: "/dashboard", icon: House },
-  { title: "Upload", href: "/upload", icon: Upload },
-  { title: "Candidates", href: "/candidates", icon: Users },
+  { title: "Home", href: "/dashboard" },
+  { title: "Candidates", href: "/candidates" },
 ];
 
 function Navigation({ viewer }: { viewer: Viewer }) {
@@ -44,8 +43,7 @@ function Navigation({ viewer }: { viewer: Viewer }) {
         </div>
       </header>
       <nav className="mobile-nav" aria-label="Main navigation">
-        {links.slice(0, 2).map(({ href, title, icon: Icon }) => <Link key={href} href={href}
-          aria-current={current(href) ? "page" : undefined}><Icon size={22} aria-hidden />{title}</Link>)}
+        <Link href="/dashboard" aria-current={current("/dashboard") ? "page" : undefined}><House size={22} aria-hidden />Home</Link>
         <button type="button" className="mobile-record" onClick={() => openVoice()}><span><Mic size={20} aria-hidden /></span>Record</button>
         <Link href="/candidates" aria-current={current("/candidates") ? "page" : undefined}><Users size={22} aria-hidden />Candidates</Link>
       </nav>

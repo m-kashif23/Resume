@@ -65,7 +65,7 @@ export async function registerResume(payload: ResumeUpload, file: drive_v3.Schem
 }
 
 export async function registerApplication(payload: ResumeUpload, file: drive_v3.Schema$File, fields: ApplicationFields) {
-  if (!file.id) throw new AppError(503, "Drive did not return the résumé ID.");
+  if (!file.id) throw new AppError(503, "Drive did not return the resume ID.");
   const fileId = file.id;
   const findApplication = async () => (await candidateRows()).find(({ value }) => value.applicationSubmittedAt &&
     (value.id === payload.id || value.resumeFileId === fileId));
@@ -78,7 +78,7 @@ export async function registerApplication(payload: ResumeUpload, file: drive_v3.
     const document = await JSZip.loadAsync(contents).catch(() => null);
     if (!document?.file("[Content_Types].xml") || !document.file("word/document.xml")) {
       await trashDriveFile(fileId).catch(() => undefined);
-      throw new AppError(415, "This file is not a readable DOCX résumé. Choose a Word document or PDF.");
+      throw new AppError(415, "This file is not a readable DOCX resume. Choose a Word document or PDF.");
     }
   }
 
@@ -236,7 +236,8 @@ export async function saveShortlist(input: z.infer<typeof shortlistSchema>, emai
     mime: media?.mimeType ?? "", transcript: input.transcript, createdAt: now, createdBy: email,
   };
   const candidate: Candidate = {
-    ...previous, ...input.fields, status: "Shortlisted", shortlistedBy: email, voiceTranscript: input.transcript,
+    ...previous, ...input.fields, status: input.decision,
+    shortlistedBy: input.decision === "Shortlisted" ? email : previous.shortlistedBy, voiceTranscript: input.transcript,
     parseState: "", parseError: "", updatedAt: now,
     voiceFileIds: note.fileId ? [...new Set([...previous.voiceFileIds, note.fileId])] : previous.voiceFileIds,
   };

@@ -5,7 +5,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata = {
   title: "Apply for an internship",
-  description: "Submit your résumé and internship dates to Rizurf Hiring.",
+  description: "Submit your resume and internship dates to the Rizurf recruitment team.",
 };
 
 export default function ApplyPage() {
@@ -21,14 +21,19 @@ export default function ApplyPage() {
         </div>
       </header>
       <main id="main" className="application-page">
-        <div className="page-heading">
-          <div>
-            <h1>Apply for an internship</h1>
-            <p>Send your résumé and availability to the Rizurf recruitment team.</p>
-          </div>
+        <div className="application-heading">
+          <p className="eyebrow">Rizurf Internship Programme</p>
+          <h1>Apply for an internship</h1>
+          <p>Send your resume and availability to the Rizurf recruitment team.</p>
         </div>
         <ApplicationForm />
       </main>
+      <footer className="site-footer">
+        <div className="site-footer-inner">
+          <span>© {new Date().getFullYear()} Rizurf Technology Sdn. Bhd.</span>
+          <span>Rizurf Hiring</span>
+        </div>
+      </footer>
     </div>
   );
 }

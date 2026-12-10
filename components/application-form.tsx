@@ -52,9 +52,9 @@ export function ApplicationForm() {
     }
 
     const file = fileInput.current?.files?.[0];
-    if (!file) { flag("resume", "Choose a PDF or DOCX résumé."); return; }
+    if (!file) { flag("resume", "Choose a PDF or DOCX resume."); return; }
     const mime = resumeMime(file.name, file.type);
-    if (!mime) { flag("resume", "Upload a PDF or DOCX résumé."); return; }
+    if (!mime) { flag("resume", "Upload a PDF or DOCX resume."); return; }
     if (receipt.current?.file !== file) receipt.current = { file, id: crypto.randomUUID() };
     const resume = resumeUploadSchema.safeParse({
       id: receipt.current.id, kind: "resume", name: file.name, mime, size: file.size,
@@ -118,7 +118,7 @@ export function ApplicationForm() {
           </label>
         </div>
         <div className="application-file">
-          <label><span>Résumé upload</span>
+          <label><span>Resume</span>
             <input ref={fileInput} type="file" name="resume" accept={acceptedResumes} required
               aria-describedby="application-file-help" aria-invalid={invalid === "resume"} />
           </label>
@@ -132,13 +132,13 @@ export function ApplicationForm() {
         <p className="help-text">Your application is visible to the Rizurf recruitment team.</p>
         <button className="button primary" disabled={progress !== null}>
           {progress === null ? <Upload size={17} aria-hidden /> : <Spinner />}
-          {progress === null ? "Submit résumé" : "Submitting…"}
+          {progress === null ? "Submit resume" : "Submitting…"}
         </button>
       </div>
       {progress !== null && (
         <div className="application-progress">
-          <p role="status">{progress > 0 ? "Uploading résumé · " + Math.floor(progress * 100) + "%" : "Preparing your submission…"}</p>
-          <progress value={progress || undefined} max={1} aria-label="Résumé upload progress" />
+          <p role="status">{progress > 0 ? "Uploading resume · " + Math.floor(progress * 100) + "%" : "Preparing your submission…"}</p>
+          <progress value={progress || undefined} max={1} aria-label="Resume upload progress" />
         </div>
       )}
     </form>

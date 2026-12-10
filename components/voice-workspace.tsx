@@ -2,11 +2,11 @@
 
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AudioLines, Check, FileUp, Keyboard, Mic, Plus, Square } from "lucide-react";
+import { AudioLines, Check, FileUp, Keyboard, Mic, Pause, Plus, Square, X } from "lucide-react";
 import { api, json, uploadMedia } from "@/lib/browser-api";
 import { endFromDuration } from "@/lib/dates";
 import type { VoiceFields } from "@/lib/openai/voice";
-import { candidateMatch, type Candidate, type CandidateMatch } from "@/lib/schemas/candidate";
+import { candidateMatch, type Candidate, type CandidateMatch, type Decision } from "@/lib/schemas/candidate";
 import { MAX_FILE_SIZE } from "@/lib/schemas/uploads";
 import { InternshipInputs, readInternshipForm, readResumeForm, ResumeInputs } from "./candidate-form";
 import { useRecorder, type Recording } from "./use-recorder";
@@ -25,6 +25,12 @@ export function useVoice() {
   return context;
 }
 
+const decisionOptions = [
+  { value: "Shortlisted", label: "Shortlist", action: "Shortlist", className: "decision-shortlist", icon: Check },
+  { value: "On hold", label: "Hold", action: "Put on hold", className: "decision-hold", icon: Pause },
+  { value: "Rejected", label: "Reject", action: "Reject", className: "decision-reject", icon: X },
+] as const satisfies readonly { value: Decision; label: string; action: string; className: string; icon: unknown }[];
+
 const timeLabel = (milliseconds: number) => {
   const seconds = Math.floor(milliseconds / 1000);
   return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
@@ -37,6 +43,7 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
   const [candidate, setCandidate] = useState<CandidateMatch | null>(null);
   const [pinned, setPinned] = useState<CandidateMatch | null>(null);
   const [result, setResult] = useState<VoiceResult | null>(null);
+  const [decision, setDecision] = useState<Decision>("Shortlisted");
   const [picking, setPicking] = useState(false);
   const [awaitingResume, setAwaitingResume] = useState(false);
   const [typedMode, setTypedMode] = useState(false);
@@ -59,6 +66,7 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
     setBusy(source.kind === "audio" ? "Transcribing and matching…" : "Reading your note…");
     const data = await api<VoiceResult>("/api/voice", json("POST", { source, candidateId: pinned?.id ?? null }));
     setResult(data);
+    setDecision(data.fields.decision ?? "Shortlisted");
     setCandidate(data.selected);
     setPicking(!data.selected);
   }
@@ -88,6 +96,7 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
     setCandidate(match ?? null);
     setPinned(match ?? null);
     setResult(null);
+    setDecision("Shortlisted");
     setPicking(false);
     setAwaitingResume(false);
     setTypedMode(false);
@@ -138,17 +147,17 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
     finally { setBusy(""); }
   }
 
-  async function shortlist(event: FormEvent<HTMLFormElement>) {
+  async function saveDecision(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!result) return;
     const form = new FormData(event.currentTarget);
     const fields = { ...readResumeForm(form), ...readInternshipForm(form) };
     setError("");
-    setBusy("Saving shortlist…");
+    setBusy("Saving decision…");
     try {
       const saved = await api<Candidate>("/api/voice", json("PUT", {
         noteId, candidateId: candidate?.id ?? null, expectedUpdatedAt: candidate?.updatedAt,
-        ticket, transcript: result.transcript, fields,
+        ticket, transcript: result.transcript, decision, fields,
       }));
       close();
       const detail = "/candidates/" + saved.id;
@@ -167,7 +176,8 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
   const fields = result?.fields;
   const draftStart = fields?.internshipStart || candidate?.internshipStart || "";
   const extractedEnd = fields?.internshipEnd || (result && endFromDuration(draftStart, result.transcript));
-  const title = !result ? "Voice shortlist" : picking ? "Match a candidate" : "Review shortlist";
+  const title = !result ? "Voice note" : picking ? "Match a candidate" : "Review decision";
+  const chosen = decisionOptions.find((option) => option.value === decision) ?? decisionOptions[0];
 
   return (
     <VoiceContext.Provider value={{ openVoice, resumeSaved }}>
@@ -179,8 +189,8 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
               {error && <Alert>{error}</Alert>}
               <div className="dialog-actions">
                 <button type="button" className="button secondary" disabled={!!busy} onClick={close}>Cancel</button>
-                <button type="submit" form="shortlist-review-form" className="button primary" disabled={!!busy}>
-                  {busy ? <Spinner /> : <Check size={18} aria-hidden />}{busy || "Shortlist"}
+                <button type="submit" form="decision-review-form" className={"button primary save-" + chosen.className} disabled={!!busy}>
+                  {busy ? <Spinner /> : <chosen.icon size={18} aria-hidden />}{busy || chosen.action}
                 </button>
               </div>
             </>
@@ -188,12 +198,12 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
           {error && (!result || picking) && <Alert>{error}</Alert>}
           {!result && (
             <div className="voice-compose">
-              <p className="help-text">{pinned ? "Recording for " + pinned.candidateName + "." :
-                "Say the candidate’s name, internship dates, and anything you want to remember."}</p>
+              <p className="help-text">{pinned ? "Recording for " + pinned.candidateName + ". Say shortlist, hold or reject, and add any notes." :
+                "Say the candidate’s name and your decision (shortlist, hold or reject), plus internship dates and any notes."}</p>
               {typedMode ? (
                 <form className="form-stack" onSubmit={submitTyped}>
                   <label>Your note<textarea value={typed} onChange={(event) => setTyped(event.target.value)}
-                    rows={5} maxLength={10000} required placeholder="Shortlist Nur Aisyah for Data Science intern, starting 12 January 2027 for six months." /></label>
+                    rows={5} maxLength={10000} required placeholder="Shortlist Nur Aisyah for the Data Science internship, starting 12 January 2027 for six months." /></label>
                   <div className="dialog-actions">
                     <button type="button" className="button tertiary" onClick={() => { setTypedMode(false); setError(""); }} disabled={!!busy}>
                       <Mic size={17} aria-hidden /> Use microphone
@@ -246,12 +256,27 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
             </div>
           )}
           {result && fields && !picking && (
-            <form id="shortlist-review-form" className="form-stack" onSubmit={shortlist} key={candidate?.id || "voice-only"}>
+            <form id="decision-review-form" className="form-stack" onSubmit={saveDecision} key={candidate?.id || "voice-only"}>
               <div className="voice-review-context">
                 <span className="square-icon blue-icon"><AudioLines size={21} aria-hidden /></span>
                 <span>{candidate ? "Matched to " + candidate.candidateName : "New candidate from note"}</span>
                 {!pinned && <button type="button" className="button tertiary" onClick={() => setPicking(true)} disabled={!!busy}>Change</button>}
               </div>
+              <fieldset className="decision-picker">
+                <legend className="field-heading">
+                  <span>Decision</span>
+                  {fields.decision && <span className="voice-tag">{ticket ? "From voice" : "From your note"}</span>}
+                </legend>
+                <div className="decision-options">
+                  {decisionOptions.map(({ value, label, className, icon: Icon }) => (
+                    <label key={value} className={"decision-option " + className}>
+                      <input type="radio" name="decision" value={value} checked={decision === value}
+                        onChange={() => setDecision(value)} disabled={!!busy} />
+                      <Icon size={17} aria-hidden /><span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               <ResumeInputs value={{
                 ...candidate, candidateName: candidate?.candidateName || fields.candidateName,
                 positionApplying: fields.positionApplying || candidate?.positionApplying,

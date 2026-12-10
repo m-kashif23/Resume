@@ -214,10 +214,14 @@ openai.post("/v1/responses").reply(async (_, body) => {
   let fields;
   if (input.text.format.name === "voice_fields") {
     if (!input.instructions.includes("Asia/Kuala_Lumpur")) return [400, { error: { message: "Timezone missing" } }];
-    fields = typeof input.input === "string" && input.input.includes("New person")
-      ? { candidateName: "New person", positionApplying: null, internshipStart: null, internshipEnd: null, recruiterNotes: "Available to interview" }
-      : { candidateName: "Nurr Aisyah", positionApplying: "Data Science Intern",
-        internshipStart: "2027-01-12", internshipEnd: null, recruiterNotes: "strong Python and Power BI" };
+    if (!input.text.format.schema?.properties?.decision) return [400, { error: { message: "Decision field missing" } }];
+    const note = typeof input.input === "string" ? input.input : "";
+    const blank = { positionApplying: null, internshipStart: null, internshipEnd: null, recruiterNotes: null };
+    if (note.includes("New person")) fields = { ...blank, candidateName: "New person", recruiterNotes: "Available to interview", decision: null };
+    else if (note.includes("Wei Lin Tan")) fields = { ...blank, candidateName: "Wei Lin Tan", recruiterNotes: "Waiting for the design brief", decision: "hold" };
+    else if (note.includes("Arjun Raman")) fields = { ...blank, candidateName: "Arjun Raman", decision: "reject" };
+    else fields = { candidateName: "Nurr Aisyah", positionApplying: "Data Science Intern",
+      internshipStart: "2027-01-12", internshipEnd: null, recruiterNotes: "strong Python and Power BI", decision: "shortlist" };
   } else {
     const content = input.input[0].content;
     const suppliedText = content.map(({ text }) => text ?? "").join(" ");

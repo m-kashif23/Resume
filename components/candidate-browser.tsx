@@ -98,9 +98,10 @@ export function CandidateBrowser({ candidates, overview = false }: { candidates:
         <div className="panel empty-state">
           <span className="square-icon blue-icon"><Users size={24} aria-hidden /></span>
           <h3>{candidates.length ? "No matching candidates" : "No candidates yet"}</h3>
-          <p>{candidates.length ? "Try a different search or clear the filters." : "Upload resumes to start reviewing applicants."}</p>
+          <p>{candidates.length ? "Try a different search or clear the filters."
+            : "Share the application page with applicants. Their resumes will appear here for review."}</p>
           {candidates.length ? <button className="button secondary" onClick={clear}>Clear filters</button>
-            : <Link className="button secondary" href="/upload">Upload resumes</Link>}
+            : <Link className="button secondary" href="/apply">Open application page</Link>}
         </div>
       )}
     </section>

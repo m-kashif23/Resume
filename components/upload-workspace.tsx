@@ -245,7 +245,7 @@ export function UploadWorkspace({ initial }: { initial?: Candidate }) {
             <div className="dialog-actions">
               {review.candidate.parseState !== "Parsed" && <button type="button" className="button tertiary" disabled={working || saving}
                 onClick={() => void processBatch([review])}>{review.phase === "reading" ? <Spinner /> : <FileText size={17} aria-hidden />}
-                {review.phase === "reading" ? "Reading…" : "Read résumé"}</button>}
+                {review.phase === "reading" ? "Reading…" : "Read resume"}</button>}
               <button type="button" className="button secondary" disabled={saving || review.phase === "reading"} onClick={() => setReviewId("")}>Cancel</button>
               <button className="button primary" disabled={saving || review.phase === "reading"}>{saving ? <Spinner /> : <Check size={17} aria-hidden />} Save candidate</button>
             </div>

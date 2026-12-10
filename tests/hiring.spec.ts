@@ -62,7 +62,7 @@ function records(state: ProviderState, name: string): Record<string, string>[] {
 test("Recruiter entry, allowlist, mobile layout and PWA manifest", async ({ page, context, request }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Find great interns. Faster." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Internship recruitment, simplified." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.getByRole("button", { name: "Toggle light or dark mode" }).click();
@@ -86,7 +86,10 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
   await signIn(context, adminAddress, "Rizurf Admin");
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Hiring overview" })).toBeVisible();
-  await page.getByRole("link", { name: "Upload", exact: true }).click();
+  const mainNavigation = page.getByRole("navigation", { name: "Main navigation" }).first();
+  await expect(mainNavigation.getByRole("link")).toHaveText(["Home", "Candidates"]);
+  await expect(page.getByRole("link", { name: "Upload", exact: true })).toHaveCount(0);
+  await page.goto("/upload");
   await expect(page.getByRole("heading", { name: "Upload resumes" })).toBeVisible();
 
   const names = ["Nur Aisyah.pdf", "Wei Lin Tan.docx", "Arjun Raman scan.pdf"];
@@ -129,7 +132,7 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
   await expect(stop).toBeVisible();
   await page.waitForTimeout(900);
   await stop.click();
-  const shortlist = page.getByRole("dialog", { name: "Review shortlist" });
+  const shortlist = page.getByRole("dialog", { name: "Review decision" });
   await expect(shortlist.getByLabel("Name", { exact: true })).toHaveValue("Nur Aisyah");
   await expect(shortlist.getByLabel("Email", { exact: true })).toHaveValue("nur@example.test");
   await expect(shortlist.getByLabel(/^Position/)).toHaveValue("Data Science Intern");
@@ -137,6 +140,8 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
   await expect(shortlist.getByLabel(/^Internship end/)).toHaveValue("2027-07-11");
   await expect(shortlist.getByLabel(/^Recruiter notes/)).toHaveValue("strong Python and Power BI");
   await expect(shortlist.getByLabel("Resume summary")).toHaveValue(/Power BI/);
+  await expect(shortlist.getByRole("radio", { name: "Shortlist" })).toBeChecked();
+  await expect(shortlist.getByRole("group", { name: /Decision/ }).getByText("From voice", { exact: true })).toBeVisible();
   await shortlist.getByText("Full transcript").click();
   await expect(shortlist.getByText(/Shortlist Nurr Aisyah/)).toBeVisible();
   await shortlist.getByRole("button", { name: "Shortlist", exact: true }).click();
@@ -170,6 +175,29 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
   const strings = await workbook.file("xl/sharedStrings.xml")?.async("string");
   expect((worksheet ?? "") + (strings ?? "")).toContain("Nur Aisyah");
 
+  const notes = [
+    { note: "Put Wei Lin Tan on hold until the design brief is confirmed.", name: "Wei Lin Tan", choice: "Hold", action: "Put on hold", status: "On hold" },
+    { note: "Reject Arjun Raman for this intake.", name: "Arjun Raman", choice: "Reject", action: "Reject", status: "Rejected" },
+  ];
+  for (const { note, name, choice, action, status } of notes) {
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Record a note" }).click();
+    await page.getByRole("button", { name: "Type a note" }).click();
+    await page.getByLabel("Your note").fill(note);
+    await page.getByRole("button", { name: "Read note" }).click();
+    const decision = page.getByRole("dialog", { name: "Review decision" });
+    await expect(decision.getByLabel("Name", { exact: true })).toHaveValue(name);
+    await expect(decision.getByRole("radio", { name: choice })).toBeChecked();
+    await expect(decision.getByRole("group", { name: /Decision/ }).getByText("From your note", { exact: true })).toBeVisible();
+    await decision.getByRole("button", { name: action, exact: true }).click();
+    await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+    await expect(page.getByText(status, { exact: true })).toBeVisible();
+  }
+  const decided = records(await snapshot(), "Candidates");
+  expect(decided.find((row) => row.candidateName === "Wei Lin Tan")).toMatchObject({ status: "On hold", shortlistedBy: "" });
+  expect(decided.find((row) => row.candidateName === "Arjun Raman")).toMatchObject({ status: "Rejected", shortlistedBy: "" });
+  expect(await (await context.request.get("/api/export?format=csv")).text()).not.toContain("Wei Lin Tan");
+
   const team = await browser.newContext({ baseURL: fixtureUrl, viewport: { width: 360, height: 800 } });
   try {
     await signIn(team, teamAddress, "Team Member");
@@ -189,7 +217,7 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
     }));
     await mobile.getByRole("button", { name: "Record", exact: true }).click();
     await mobile.getByRole("button", { name: "Start recording" }).click();
-    await expect(mobile.getByRole("dialog", { name: "Voice shortlist" }).getByRole("alert"))
+    await expect(mobile.getByRole("dialog", { name: "Voice note" }).getByRole("alert"))
       .toContainText("Microphone access was denied");
     await mobile.getByLabel("Your note").fill("New person is available to interview.");
     await mobile.getByRole("button", { name: "Read note" }).click();
@@ -201,7 +229,7 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
     await mobile.screenshot({ path: "test-results/candidate-mobile.png", fullPage: true });
   } finally { await team.close(); }
 
-  await page.getByRole("link", { name: "Upload", exact: true }).click();
+  await page.goto("/upload");
   await page.getByLabel("Resume files").setInputFiles({
     name: "Nur revised.pdf", mimeType: "application/pdf",
     buffer: await pdf("Nur Aisyah | nur@example.test | University of Malaya | Analytics Intern | Python"),
@@ -236,13 +264,13 @@ test("duration dates and ambiguous names", () => {
   expect(matchCandidates("Nur Aisyah", null, [first, second]).choices).toHaveLength(0);
 });
 
-test("signed-out application, private résumé review and responsive shortlist layout", async ({ browser }) => {
+test("signed-out application, private resume review and responsive shortlist layout", async ({ browser }) => {
   const anonymous = await browser.newContext({ baseURL: fixtureUrl, viewport: { width: 390, height: 844 } });
   const team = await browser.newContext({ baseURL: fixtureUrl, viewport: { width: 1280, height: 800 }, permissions: ["microphone"] });
   try {
     const apply = await anonymous.newPage();
     await apply.goto("/");
-    await apply.getByRole("link", { name: "Apply / Submit résumé" }).click();
+    await apply.getByRole("link", { name: "Submit your resume" }).click();
     await expect(apply.getByRole("heading", { name: "Apply for an internship" })).toBeVisible();
     expect(await apply.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     expect((await anonymous.cookies()).some(({ name }) => name.includes("session-token"))).toBe(false);
@@ -256,19 +284,19 @@ test("signed-out application, private résumé review and responsive shortlist l
     await apply.getByLabel("Position applied for").fill(fields.positionApplying);
     await apply.getByLabel("Internship start date").fill(fields.internshipStart);
     await apply.getByLabel("Internship end date").fill("2027-02-01");
-    const submit = apply.getByRole("button", { name: "Submit résumé" });
+    const submit = apply.getByRole("button", { name: "Submit resume" });
     await submit.click();
     await expect(apply.getByRole("alert").filter({ hasText: "The end date must be on or after the start date." })).toBeVisible();
     await apply.getByLabel("Internship end date").fill(fields.internshipEnd);
 
-    const resumeFile = await docx("Alex Example application résumé for the Research Intern position.");
-    const upload = apply.getByLabel("Résumé upload");
+    const resumeFile = await docx("Alex Example application resume for the Research Intern position.");
+    const upload = apply.getByLabel("Resume", { exact: true });
     await upload.setInputFiles({ name: "resume.txt", mimeType: "text/plain", buffer: Buffer.from("Example") });
     await submit.click();
-    await expect(apply.getByRole("alert").filter({ hasText: "Upload a PDF or DOCX résumé." })).toBeVisible();
+    await expect(apply.getByRole("alert").filter({ hasText: "Upload a PDF or DOCX resume." })).toBeVisible();
     await upload.setInputFiles({ name: "resume.docx", mimeType: DOCX, buffer: Buffer.alloc(MAX_FILE_SIZE + 1) });
     await submit.click();
-    await expect(apply.getByRole("alert").filter({ hasText: "The résumé must be 10 MB or smaller." })).toBeVisible();
+    await expect(apply.getByRole("alert").filter({ hasText: "The resume must be 10 MB or smaller." })).toBeVisible();
     const name = "alex-example.docx";
     await upload.setInputFiles({ name, mimeType: DOCX, buffer: resumeFile });
 
@@ -352,15 +380,16 @@ test("signed-out application, private résumé review and responsive shortlist l
     await expect(stop).toBeVisible();
     await recruiter.waitForTimeout(900);
     await stop.click();
-    const review = recruiter.getByRole("dialog", { name: "Review shortlist" });
+    const review = recruiter.getByRole("dialog", { name: "Review decision" });
     const fullName = review.getByLabel("Name", { exact: true });
     const email = review.getByLabel("Email", { exact: true });
     const start = review.getByLabel(/^Internship start/);
     const end = review.getByLabel(/^Internship end/);
     await expect(start).toHaveValue(fields.internshipStart);
     await expect(end).toHaveValue(fields.internshipEnd);
-    await expect(review.locator("label").filter({ has: start }).getByText("From voice", { exact: true })).toHaveCount(1);
-    await expect(review.locator("label").filter({ has: end }).getByText("From voice", { exact: true })).toHaveCount(0);
+    const fieldLabel = (name: string) => review.locator("label").filter({ has: recruiter.locator(`input[name="${name}"]`) });
+    await expect(fieldLabel("internshipStart").getByText("From voice", { exact: true })).toHaveCount(1);
+    await expect(fieldLabel("internshipEnd").getByText("From voice", { exact: true })).toHaveCount(0);
 
     for (const [left, right] of [[fullName, email], [start, end]]) {
       const [a, b] = await Promise.all([left.boundingBox(), right.boundingBox()]);

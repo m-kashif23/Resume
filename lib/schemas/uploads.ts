@@ -12,9 +12,9 @@ export const acceptedResumes = ".pdf,.docx,application/pdf," + DOCX;
 export const resumeUploadSchema = z.object({
   id: idSchema,
   kind: z.literal("resume"),
-  name: z.string().trim().min(1).max(255, "Use a shorter résumé filename.").regex(/^[^/\\\u0000-\u001f]+$/u, "The résumé filename contains unsupported characters."),
-  size: z.number().int().positive("Choose a résumé that is not empty.").max(MAX_FILE_SIZE, "The résumé must be 10 MB or smaller."),
-  mime: z.enum([PDF, DOCX], "Upload a PDF or DOCX résumé."),
+  name: z.string().trim().min(1).max(255, "Use a shorter resume filename.").regex(/^[^/\\\u0000-\u001f]+$/u, "The resume filename contains unsupported characters."),
+  size: z.number().int().positive("Choose a resume that is not empty.").max(MAX_FILE_SIZE, "The resume must be 10 MB or smaller."),
+  mime: z.enum([PDF, DOCX], "Upload a PDF or DOCX resume."),
 });
 export type ResumeUpload = z.infer<typeof resumeUploadSchema>;
 
