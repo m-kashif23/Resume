@@ -62,7 +62,7 @@ function records(state: ProviderState, name: string): Record<string, string>[] {
 test("Recruiter entry, allowlist, mobile layout and PWA manifest", async ({ page, context, request }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Internship recruitment, simplified." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Drop your resume, we will handle the rest." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.getByRole("button", { name: "Toggle light or dark mode" }).click();
