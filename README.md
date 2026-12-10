@@ -32,7 +32,7 @@ Open [Rizurf Hiring on localhost](http://localhost:3000) and continue with an ap
    ~~~
 
 3. Set ADMIN_EMAIL to the verified Google account that will own the files and spreadsheet. Set ALLOWED_EMAILS to a comma-separated list of team Google addresses. The admin is allowed automatically. The app checks verified email at sign-in and checks the allowlist again for protected requests.
-4. Run the admin authorization command. Open the link it prints, choose the account named in ADMIN_EMAIL, and grant the Drive and Sheets scopes. The loopback callback checks the account and saves ADMIN_GOOGLE_REFRESH_TOKEN to .env.local without printing the token.
+4. Run the admin authorization command. Open the link it prints, choose the account named in ADMIN_EMAIL, and approve access to the Drive files Rizurf Hiring uses, including its index spreadsheet. The loopback callback checks the account and saves ADMIN_GOOGLE_REFRESH_TOKEN to .env.local without printing the token. [Drive file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)
 
    ~~~powershell
    npm run google:token

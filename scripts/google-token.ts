@@ -5,6 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { OAuth2Client } from "google-auth-library";
 
 const redirect = "http://localhost:53682/oauth2/callback";
+const driveScope = "https://www.googleapis.com/auth/drive.file";
 const clientId = process.env.GOOGLE_CLIENT_ID;
 const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -20,7 +21,7 @@ const { codeVerifier, codeChallenge } = await client.generateCodeVerifierAsync()
 const link = client.generateAuthUrl({
   access_type: "offline", prompt: "consent", login_hint: adminEmail, state, code_challenge: codeChallenge,
   code_challenge_method: "S256" as import("google-auth-library").CodeChallengeMethod,
-  scope: ["openid", "email", "https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/spreadsheets"],
+  scope: ["openid", "email", driveScope],
 });
 
 const server = createServer(async (request, response) => {
@@ -32,6 +33,7 @@ const server = createServer(async (request, response) => {
     if (!code) throw new Error("Consent was not granted.");
     const { tokens } = await client.getToken({ code, codeVerifier });
     if (!tokens.id_token || !tokens.refresh_token) throw new Error("Google did not issue an offline token.");
+    if (!tokens.scope?.split(/\s+/).includes(driveScope)) throw new Error("Drive access was not granted.");
     const claims = (await client.verifyIdToken({ idToken: tokens.id_token, audience: clientId })).getPayload();
     if (!claims?.email_verified || claims.email?.toLowerCase() !== adminEmail) {
       throw new Error("The Google account does not match ADMIN_EMAIL.");
