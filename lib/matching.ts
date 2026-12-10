@@ -44,7 +44,8 @@ function nameScore(spoken: string[], recorded: string[]) {
 export function matchCandidates(name: string, position: string | null, candidates: Candidate[]) {
   const spoken = words(name);
   const role = normalized(position ?? "");
-  const ranked = candidates.filter((candidate) => candidate.status !== "Needs review").map((candidate) => {
+  const reviewable = candidates.filter((candidate) => candidate.status !== "Needs review" || candidate.applicationSubmittedAt);
+  const ranked = reviewable.map((candidate) => {
     const similarity = nameScore(spoken, words(candidate.candidateName));
     const recordedRole = normalized(candidate.positionApplying.replace(/\s*\(inferred\)\s*$/i, ""));
     const positionScore = role && recordedRole ? editSimilarity(role, recordedRole) : 0;

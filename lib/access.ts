@@ -19,16 +19,19 @@ export async function pageViewer() {
   return viewer;
 }
 
+export function requireSameOrigin(request: Request, url = request.url) {
+  const origin = request.headers.get("origin");
+  if (request.headers.get("sec-fetch-site") === "cross-site" || (origin && origin !== new URL(url).origin)) {
+    throw new AppError(403, "Open Rizurf Hiring in its own tab and try again.");
+  }
+}
+
 export async function requireViewer(request: Request, adminOnly = false) {
   const viewer = await getViewer();
   if (!viewer) throw new AppError(401, "Sign in with an approved Google account.");
   if (adminOnly && viewer.role !== "admin") throw new AppError(403, "Only the admin can delete candidates.");
   if (request.method !== "GET" && request.method !== "HEAD") {
-    const origin = request.headers.get("origin");
-    const expected = new URL(process.env.NEXTAUTH_URL || request.url).origin;
-    if (request.headers.get("sec-fetch-site") === "cross-site" || (origin && origin !== expected)) {
-      throw new AppError(403, "Open Rizurf Hiring in its own tab and try again.");
-    }
+    requireSameOrigin(request, process.env.NEXTAUTH_URL || request.url);
   }
   return viewer;
 }

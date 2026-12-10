@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent, type FormEvent } from "react";
 import { AlertCircle, Check, CloudUpload, FileText, ImagePlus, RotateCcw, Upload } from "lucide-react";
 import { api, ApiError, json, uploadMedia } from "@/lib/browser-api";
+import { showDate } from "@/lib/dates";
 import type { Candidate, CandidateMatch, ResumeFields } from "@/lib/schemas/candidate";
 import { acceptedResumes, MAX_FILES, MAX_FILE_SIZE, resumeMime } from "@/lib/schemas/uploads";
 import { readResumeForm, ResumeInputs } from "./candidate-form";
@@ -24,7 +25,7 @@ const phaseLabel: Record<Job["phase"], string> = {
 export function UploadWorkspace({ initial }: { initial?: Candidate }) {
   const [jobs, setJobs] = useState<Job[]>(initial ? [{
     id: initial.id, name: initial.resumeName || initial.candidateName, candidate: initial, progress: 1,
-    phase: initial.parseState === "Parsed" ? "review" : "failed", error: initial.parseError,
+    phase: initial.parseState === "Failed" ? "failed" : "review", error: initial.parseError,
   }] : []);
   const [reviewId, setReviewId] = useState(initial?.id ?? "");
   const [matches, setMatches] = useState<CandidateMatch[]>([]);
@@ -186,7 +187,8 @@ export function UploadWorkspace({ initial }: { initial?: Candidate }) {
                   <strong>{job.name}</strong>
                   <span className={"file-phase phase-" + job.phase} role="status">
                     {job.phase === "reading" ? <Spinner /> : job.phase === "saved" ? <Check size={15} aria-hidden /> :
-                      job.phase === "failed" ? <AlertCircle size={15} aria-hidden /> : null} {phaseLabel[job.phase]}
+                      job.phase === "failed" ? <AlertCircle size={15} aria-hidden /> : null}
+                    {" "}{job.phase === "review" && job.candidate?.parseState === "Pending" ? "Ready for review" : phaseLabel[job.phase]}
                   </span>
                   {job.phase === "uploading" && <progress value={job.progress} max={1} aria-label={"Uploading " + job.name} />}
                   {job.error && <p>{job.error}</p>}
@@ -207,7 +209,7 @@ export function UploadWorkspace({ initial }: { initial?: Candidate }) {
         </section>
       )}
       {review?.candidate && <Dialog title={matches.length ? "Duplicate candidate" : "Review resume"}
-        close={() => setReviewId("")} busy={saving} wide>
+        close={() => setReviewId("")} busy={saving || review.phase === "reading"} wide>
         {reviewError && <Alert>{reviewError}</Alert>}
         {matches.length && pendingFields ? (
           <div className="form-stack">
@@ -235,11 +237,17 @@ export function UploadWorkspace({ initial }: { initial?: Candidate }) {
               <a href={"/api/candidates/" + review.id + "/files/" + review.candidate.resumeFileId +
                 (review.candidate.resumeMime === "application/pdf" ? "" : "?download=1")} target="_blank" rel="noreferrer">Open resume</a>
             </div>
+            {review.candidate.applicationSubmittedAt && (
+              <p className="help-text">Applicant availability {showDate(review.candidate.internshipStart)} – {showDate(review.candidate.internshipEnd)}</p>
+            )}
             {review.error && <p className="help-text">{review.error}</p>}
-            <ResumeInputs value={pendingFields || review.candidate} />
+            <ResumeInputs key={review.candidate.updatedAt} value={pendingFields || review.candidate} />
             <div className="dialog-actions">
-              <button type="button" className="button secondary" disabled={saving} onClick={() => setReviewId("")}>Cancel</button>
-              <button className="button primary" disabled={saving}>{saving ? <Spinner /> : <Check size={17} aria-hidden />} Save candidate</button>
+              {review.candidate.parseState !== "Parsed" && <button type="button" className="button tertiary" disabled={working || saving}
+                onClick={() => void processBatch([review])}>{review.phase === "reading" ? <Spinner /> : <FileText size={17} aria-hidden />}
+                {review.phase === "reading" ? "Reading…" : "Read résumé"}</button>}
+              <button type="button" className="button secondary" disabled={saving || review.phase === "reading"} onClick={() => setReviewId("")}>Cancel</button>
+              <button className="button primary" disabled={saving || review.phase === "reading"}>{saving ? <Spinner /> : <Check size={17} aria-hidden />} Save candidate</button>
             </div>
           </form>
         )}

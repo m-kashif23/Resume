@@ -173,8 +173,19 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
     <VoiceContext.Provider value={{ openVoice, resumeSaved }}>
       {children}
       {open && (
-        <Dialog title={title} close={close} busy={Boolean(busy)} wide={Boolean(result)}>
-          {error && <Alert>{error}</Alert>}
+        <Dialog title={title} close={close} busy={Boolean(busy)} wide={Boolean(result)}
+          footer={result && fields && !picking ? (
+            <>
+              {error && <Alert>{error}</Alert>}
+              <div className="dialog-actions">
+                <button type="button" className="button secondary" disabled={!!busy} onClick={close}>Cancel</button>
+                <button type="submit" form="shortlist-review-form" className="button primary" disabled={!!busy}>
+                  {busy ? <Spinner /> : <Check size={18} aria-hidden />}{busy || "Shortlist"}
+                </button>
+              </div>
+            </>
+          ) : undefined}>
+          {error && (!result || picking) && <Alert>{error}</Alert>}
           {!result && (
             <div className="voice-compose">
               <p className="help-text">{pinned ? "Recording for " + pinned.candidateName + "." :
@@ -235,7 +246,7 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
             </div>
           )}
           {result && fields && !picking && (
-            <form className="form-stack" onSubmit={shortlist} key={candidate?.id || "voice-only"}>
+            <form id="shortlist-review-form" className="form-stack" onSubmit={shortlist} key={candidate?.id || "voice-only"}>
               <div className="voice-review-context">
                 <span className="square-icon blue-icon"><AudioLines size={21} aria-hidden /></span>
                 <span>{candidate ? "Matched to " + candidate.candidateName : "New candidate from note"}</span>
@@ -253,10 +264,6 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
               voiceNotes={!!fields.recruiterNotes && !!ticket} />
               <details className="form-details transcript"><summary>Full transcript</summary><p>{result.transcript}</p></details>
               {audioUrl && <audio className="audio-player" controls src={audioUrl} />}
-              <div className="dialog-actions">
-                <button type="button" className="button secondary" disabled={!!busy} onClick={close}>Cancel</button>
-                <button className="button primary" disabled={!!busy}>{busy ? <Spinner /> : <Check size={18} aria-hidden />}{busy || "Shortlist"}</button>
-              </div>
             </form>
           )}
         </Dialog>

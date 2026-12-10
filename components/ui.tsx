@@ -36,8 +36,8 @@ export function ServerIssue({ message }: { message: string }) {
   );
 }
 
-export function Dialog({ title, children, close, busy = false, wide = false }: {
-  title: string; children: ReactNode; close: () => void; busy?: boolean; wide?: boolean;
+export function Dialog({ title, children, close, busy = false, wide = false, footer }: {
+  title: string; children: ReactNode; close: () => void; busy?: boolean; wide?: boolean; footer?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -49,7 +49,7 @@ export function Dialog({ title, children, close, busy = false, wide = false }: {
     return () => { if (dialog.open) dialog.close(); };
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} className={"sheet " + (wide ? "sheet-wide" : "")}
+    <dialog ref={ref} aria-label={title} className={"sheet" + (wide ? " sheet-wide" : "") + (footer ? " sheet-with-footer" : "")}
       onCancel={(event) => { event.preventDefault(); if (!busy) close(); }}
       onClick={(event) => { if (!busy && event.target === event.currentTarget) close(); }}>
       <MotionConfig reducedMotion="user">
@@ -62,7 +62,7 @@ export function Dialog({ title, children, close, busy = false, wide = false }: {
               <X size={21} aria-hidden />
             </button>
           </div>
-          {children}
+          {footer ? <><div className="sheet-body">{children}</div><div className="sheet-footer">{footer}</div></> : children}
         </motion.div>
       </MotionConfig>
     </dialog>

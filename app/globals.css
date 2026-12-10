@@ -120,6 +120,8 @@ summary::-webkit-details-marker { display: none; }
 .landing-copy h1 { font-size: clamp(3rem, 5.45vw, 5.1rem); font-weight: 760; letter-spacing: -.061em; line-height: 1.035; }
 .landing-copy h1 span { color: var(--accent); }
 .landing-copy > p { max-width: 28rem; font-size: clamp(1.05rem, 1.5vw, 1.25rem); line-height: 1.6; color: var(--muted); margin: 24px 0 28px; }
+.landing-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.landing-actions .button { min-height: 52px; }
 .google-button {
   min-height: 52px; background: var(--paper); border-color: var(--faint);
   color: var(--ink); padding-inline: 21px; box-shadow: 0 4px 15px rgb(36 45 70 / 8%); gap: 11px;
@@ -362,6 +364,15 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--button); }
 .sheet-wide { width: min(calc(100% - 36px), 660px); }
 .sheet::backdrop { background: rgb(8 17 31 / 55%); backdrop-filter: blur(3px); }
 .sheet-content { display: grid; gap: 13px; background: var(--paper); border: 1px solid var(--faint); border-radius: inherit; padding: 21px; }
+.sheet-with-footer { overflow: hidden; }
+.sheet-with-footer .sheet-content { display: flex; flex-direction: column; max-height: inherit; }
+.sheet-with-footer .sheet-heading, .sheet-with-footer .sheet-handle { flex: 0 0 auto; }
+.sheet-body {
+  display: grid; align-content: start; gap: 13px; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain; margin-inline: -4px; padding: 4px; scrollbar-gutter: stable;
+}
+.sheet-footer { flex: 0 0 auto; display: grid; gap: 8px; border-top: 1px solid var(--faint); padding-top: 10px; }
+.sheet-footer .dialog-actions { margin-top: 0; }
 .sheet-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; }
 .sheet-heading h2 { font-size: clamp(1.5rem, 4vw, 1.85rem); }
 .sheet-heading h2:focus { outline: none; }
@@ -370,12 +381,15 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--button); }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 13px; }
 .full-field { grid-column: 1 / -1; }
 .form-stack label { display: grid; align-content: start; gap: 5px; color: var(--ink); font-size: .9rem; font-weight: 620; min-width: 0; }
+.form-stack .form-grid > label { align-content: stretch; grid-template-rows: minmax(min-content, 1fr) auto; }
 .form-stack label > span:not(.select-wrap) { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; }
+.form-stack .field-heading { justify-content: space-between; align-self: start; min-height: 23px; }
 .form-stack input:not([type="radio"]), .form-stack textarea, .form-stack select {
   width: 100%; min-width: 0; min-height: 44px; color: var(--ink); background: var(--subtle); border: 1px solid var(--faint);
   border-radius: 11px; padding: 8px 10px; font-size: 1rem; font-weight: 450;
 }
-.form-stack input[type="date"] { appearance: none; }
+.form-stack input[type="date"] { appearance: none; height: 44px; min-inline-size: 0; }
+.form-stack input[type="date"]::-webkit-date-and-time-value { text-align: start; }
 .form-stack textarea { resize: vertical; }
 .form-stack select { padding-right: 31px; }
 .dialog-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; margin-top: 5px; }
@@ -391,7 +405,7 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--button); }
 .transcript p { padding-bottom: 11px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .92rem; }
 .voice-review-context { display: flex; align-items: center; gap: 9px; font-weight: 650; color: var(--accent); }
 .voice-review-context > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
-.voice-tag { display: inline-block; padding: 2px 6px; color: var(--accent); background: var(--blue-soft); font-size: .75rem; font-weight: 640; border-radius: 6px; }
+.voice-tag { display: inline-block; padding: 2px 6px; color: var(--accent); background: var(--blue-soft); font-size: .75rem; font-weight: 640; border-radius: 6px; white-space: nowrap; }
 .match-row {
   display: flex; align-items: flex-start; gap: 9px; min-height: 58px; width: 100%; text-align: left;
   background: var(--subtle); border: 1px solid var(--faint); padding: 10px; border-radius: 13px;
@@ -417,6 +431,24 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--button); }
 .capture-button:hover { background: #a91d34; }
 .record-caption { color: var(--muted); font-size: .86rem; }
 .audio-player { width: 100%; height: 44px; }
+
+.application-page { width: min(760px, calc(100% - 36px)); margin-inline: auto; padding-block: clamp(32px, 6vw, 74px); }
+.application-page .page-heading h1 { font-size: clamp(2.25rem, 6vw, 3.5rem); }
+.application-form, .application-success { padding: clamp(17px, 4vw, 30px); }
+.application-form { gap: 20px; }
+.application-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; gap: 17px; }
+.application-form [aria-invalid="true"] { border-color: var(--danger); }
+.application-file { display: grid; gap: 6px; }
+.application-file input::file-selector-button {
+  margin-inline-end: 9px; padding: 5px 9px; border: 0; border-radius: 6px;
+  color: var(--accent); background: var(--blue-soft); font: inherit; font-size: .9rem; cursor: pointer;
+}
+.application-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.application-actions p { font-size: .88rem; }
+.application-progress { display: grid; gap: 5px; color: var(--muted); font-size: .88rem; }
+.application-progress progress { width: 100%; }
+.application-success { display: grid; justify-items: start; gap: 12px; }
+.application-success h2 { margin: 0; font-size: clamp(1.35rem, 4vw, 1.8rem); }
 
 @media (max-width: 940px) {
   .landing-hero { gap: 30px; }
@@ -485,6 +517,12 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--button); }
   .upload-card-actions { grid-column: 1 / -1; }
   .form-grid { gap: 8px; }
   .dialog-actions { justify-content: flex-start; }
+}
+@media (max-width: 520px) {
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .sheet-footer .dialog-actions { justify-content: stretch; }
+  .sheet-footer .button { flex: 1; }
+  .recruiter-link { padding-inline: 6px; font-size: .85rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

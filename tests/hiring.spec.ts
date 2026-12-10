@@ -7,6 +7,8 @@ import { adminAddress, fixtureSecret, fixtureState, fixtureUrl, teamAddress } fr
 import { emptyCandidate } from "../lib/schemas/candidate";
 import { matchCandidates } from "../lib/matching";
 import { endFromDuration, localDate } from "../lib/dates";
+import { DOCX, MAX_FILE_SIZE } from "../lib/schemas/uploads";
+import type { ApplicationUpload } from "../lib/schemas/application";
 
 async function signIn(context: BrowserContext, email: string, name: string) {
   const cookie = "authjs.session-token";
@@ -57,7 +59,7 @@ function records(state: ProviderState, name: string): Record<string, string>[] {
   return rows.filter((row) => row.length > 0).map((row) => Object.fromEntries(headers.map((header, i) => [header, row[i] ?? ""])));
 }
 
-test("Google-only entry, allowlist, mobile layout and PWA manifest", async ({ page, context, request }) => {
+test("Recruiter entry, allowlist, mobile layout and PWA manifest", async ({ page, context, request }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Find great interns. Faster." })).toBeVisible();
@@ -232,4 +234,164 @@ test("duration dates and ambiguous names", () => {
   expect(result.choices).toHaveLength(2);
   expect(matchCandidates("Ahmad Faiz", "Data Analyst", [first]).selected?.id).toBe("one");
   expect(matchCandidates("Nur Aisyah", null, [first, second]).choices).toHaveLength(0);
+});
+
+test("signed-out application, private résumé review and responsive shortlist layout", async ({ browser }) => {
+  const anonymous = await browser.newContext({ baseURL: fixtureUrl, viewport: { width: 390, height: 844 } });
+  const team = await browser.newContext({ baseURL: fixtureUrl, viewport: { width: 1280, height: 800 }, permissions: ["microphone"] });
+  try {
+    const apply = await anonymous.newPage();
+    await apply.goto("/");
+    await apply.getByRole("link", { name: "Apply / Submit résumé" }).click();
+    await expect(apply.getByRole("heading", { name: "Apply for an internship" })).toBeVisible();
+    expect(await apply.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    expect((await anonymous.cookies()).some(({ name }) => name.includes("session-token"))).toBe(false);
+
+    const fields = {
+      candidateName: "Alex Example", email: "alex@example.test", positionApplying: "Research Intern",
+      internshipStart: "2027-03-15", internshipEnd: "2027-08-31",
+    };
+    await apply.getByLabel("Full name").fill(fields.candidateName);
+    await apply.getByLabel("Email address").fill(fields.email);
+    await apply.getByLabel("Position applied for").fill(fields.positionApplying);
+    await apply.getByLabel("Internship start date").fill(fields.internshipStart);
+    await apply.getByLabel("Internship end date").fill("2027-02-01");
+    const submit = apply.getByRole("button", { name: "Submit résumé" });
+    await submit.click();
+    await expect(apply.getByRole("alert").filter({ hasText: "The end date must be on or after the start date." })).toBeVisible();
+    await apply.getByLabel("Internship end date").fill(fields.internshipEnd);
+
+    const resumeFile = await docx("Alex Example application résumé for the Research Intern position.");
+    const upload = apply.getByLabel("Résumé upload");
+    await upload.setInputFiles({ name: "resume.txt", mimeType: "text/plain", buffer: Buffer.from("Example") });
+    await submit.click();
+    await expect(apply.getByRole("alert").filter({ hasText: "Upload a PDF or DOCX résumé." })).toBeVisible();
+    await upload.setInputFiles({ name: "resume.docx", mimeType: DOCX, buffer: Buffer.alloc(MAX_FILE_SIZE + 1) });
+    await submit.click();
+    await expect(apply.getByRole("alert").filter({ hasText: "The résumé must be 10 MB or smaller." })).toBeVisible();
+    const name = "alex-example.docx";
+    await upload.setInputFiles({ name, mimeType: DOCX, buffer: resumeFile });
+
+    let submittedBody: ApplicationUpload | undefined;
+    let failOnce = true;
+    await apply.route("**/api/applications", async (route) => {
+      if (route.request().method() === "POST") {
+        submittedBody = route.request().postDataJSON();
+        if (failOnce) {
+          failOnce = false;
+          await route.fulfill({ status: 503, json: { error: "Application upload interrupted. Try again." } });
+          return;
+        }
+      }
+      await route.continue();
+    });
+    await submit.click();
+    await expect(apply.getByRole("alert").filter({ hasText: "Application upload interrupted. Try again." })).toBeVisible();
+    await expect(apply.getByLabel("Full name")).toHaveValue(fields.candidateName);
+    await expect(apply.getByLabel("Email address")).toHaveValue(fields.email);
+    await expect(apply.getByLabel("Position applied for")).toHaveValue(fields.positionApplying);
+    await expect(apply.getByLabel("Internship start date")).toHaveValue(fields.internshipStart);
+    await expect(apply.getByLabel("Internship end date")).toHaveValue(fields.internshipEnd);
+    await expect(upload).toHaveValue(/alex-example\.docx$/);
+    await submit.click();
+    await expect(apply.getByRole("heading", { name: "Your application has been submitted successfully" })).toBeVisible();
+    expect(submittedBody).toBeDefined();
+    const input = submittedBody!;
+    const invalidDates = await anonymous.request.post("/api/applications", {
+      data: { ...input, fields: { ...fields, internshipEnd: "2027-02-01" } },
+    });
+    expect(invalidDates.status()).toBe(400);
+    expect((await invalidDates.json()).error).toContain("end date must be on or after");
+    expect((await anonymous.request.post("/api/applications", {
+      data: { ...input, fields: { ...fields, status: "Shortlisted" } },
+    })).status()).toBe(400);
+    expect((await anonymous.request.post("/api/applications", { data: input })).ok()).toBe(true);
+
+    const provider = await snapshot();
+    const saved = records(provider, "Candidates").filter((row) => row.email === fields.email);
+    expect(saved).toHaveLength(1);
+    const application = saved[0];
+    expect(application).toMatchObject({ ...fields, status: "Needs review", resumeName: name, resumeMime: DOCX });
+    expect(application.applicationSubmittedAt).toBeTruthy();
+    const documentLink = "/api/candidates/" + application.id + "/files/" + application.resumeFileId;
+    expect((await anonymous.request.get(documentLink)).status()).toBe(401);
+    expect((await anonymous.request.get("/api/resumes/" + application.id)).status()).toBe(401);
+    expect((await anonymous.request.get("/api/applications")).status()).toBe(405);
+    expect((await anonymous.request.post("/api/voice", { data: {} })).status()).toBe(401);
+
+    await signIn(team, teamAddress, "Team Member");
+    const recruiter = await team.newPage();
+    await recruiter.goto("/dashboard");
+    const card = recruiter.getByRole("link", { name: /Alex Example.*Research Intern|Research Intern.*Alex Example/ });
+    await expect(card).toContainText("Needs review");
+    await card.click();
+    await expect(recruiter.getByRole("heading", { name: fields.candidateName, exact: true })).toBeVisible();
+    await expect(recruiter.getByText(fields.email, { exact: true })).toBeVisible();
+    await expect(recruiter.getByText(fields.positionApplying, { exact: true })).toBeVisible();
+    await expect(recruiter.getByText("15 Mar 2027", { exact: true })).toBeVisible();
+    await expect(recruiter.getByText("31 Aug 2027", { exact: true })).toBeVisible();
+    await expect(recruiter.getByText(name, { exact: true })).toBeVisible();
+    await expect(recruiter.getByRole("link", { name: "Review resume", exact: true })).toBeVisible();
+    const download = await team.request.get(documentLink + "?download=1");
+    expect(download.status()).toBe(200);
+    expect(await download.body()).toEqual(resumeFile);
+
+    await recruiter.route("**/api/voice", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
+      const response = await route.fetch();
+      const json = await response.json();
+      await route.fulfill({ response, json: {
+        ...json,
+        transcript: "Propose a start date of 15 March 2027.",
+        fields: { ...json.fields, positionApplying: null, internshipStart: fields.internshipStart, internshipEnd: null },
+      } });
+    });
+    await recruiter.getByRole("button", { name: "Record a note" }).click();
+    await recruiter.getByRole("button", { name: "Start recording" }).click();
+    const stop = recruiter.getByRole("button", { name: "Stop recording" });
+    await expect(stop).toBeVisible();
+    await recruiter.waitForTimeout(900);
+    await stop.click();
+    const review = recruiter.getByRole("dialog", { name: "Review shortlist" });
+    const fullName = review.getByLabel("Name", { exact: true });
+    const email = review.getByLabel("Email", { exact: true });
+    const start = review.getByLabel(/^Internship start/);
+    const end = review.getByLabel(/^Internship end/);
+    await expect(start).toHaveValue(fields.internshipStart);
+    await expect(end).toHaveValue(fields.internshipEnd);
+    await expect(review.locator("label").filter({ has: start }).getByText("From voice", { exact: true })).toHaveCount(1);
+    await expect(review.locator("label").filter({ has: end }).getByText("From voice", { exact: true })).toHaveCount(0);
+
+    for (const [left, right] of [[fullName, email], [start, end]]) {
+      const [a, b] = await Promise.all([left.boundingBox(), right.boundingBox()]);
+      expect(Math.abs(a!.width - b!.width)).toBeLessThan(1);
+      expect(Math.abs(a!.y - b!.y)).toBeLessThan(1);
+      expect(b!.x).toBeGreaterThan(a!.x);
+    }
+    await recruiter.screenshot({ path: "test-results/shortlist-desktop.png" });
+    await recruiter.setViewportSize({ width: 390, height: 700 });
+    for (const [top, bottom] of [[fullName, email], [start, end]]) {
+      const [a, b] = await Promise.all([top.boundingBox(), bottom.boundingBox()]);
+      expect(Math.abs(a!.x - b!.x)).toBeLessThan(1);
+      expect(b!.y).toBeGreaterThan(a!.y);
+    }
+    const scrollArea = review.locator(".sheet-body");
+    expect(await scrollArea.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    const cancel = review.getByRole("button", { name: "Cancel", exact: true });
+    const save = review.getByRole("button", { name: "Shortlist", exact: true });
+    await expect(cancel).toBeInViewport();
+    await expect(save).toBeInViewport();
+    await scrollArea.evaluate((element) => { element.scrollTop = element.querySelector<HTMLInputElement>('input[name="internshipStart"]')!.offsetTop; });
+    await expect(start).toBeInViewport();
+    await expect(end).toBeInViewport();
+    await expect(cancel).toBeInViewport();
+    await expect(save).toBeInViewport();
+    await recruiter.screenshot({ path: "test-results/shortlist-mobile.png" });
+    await save.click();
+    await expect(recruiter.getByText("Shortlisted", { exact: true })).toBeVisible();
+    const updated = records(await snapshot(), "Candidates").find((row) => row.id === application.id);
+    expect(updated).toMatchObject({ ...fields, status: "Shortlisted", resumeFileId: application.resumeFileId });
+  } finally {
+    await Promise.all([anonymous.close(), team.close()]);
+  }
 });

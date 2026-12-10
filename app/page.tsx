@@ -1,4 +1,5 @@
-import { AudioLines, CalendarDays, Check, FileText, ListFilter, LockKeyhole, Mic, Users } from "lucide-react";
+import { AudioLines, CalendarDays, Check, FileText, FileUp, ListFilter, LockKeyhole, Mic, Users } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getViewer } from "@/lib/access";
 import { login } from "./actions";
@@ -26,10 +27,15 @@ export default async function Landing() {
           <div className="landing-copy">
             <h1 id="landing-title">Find great interns.<br /><span>Faster.</span></h1>
             <p>Upload resumes, capture a quick voice note, and turn your picks into a shortlist.</p>
-            <form action={login}>
-              <button className="button google-button"><GoogleLogo /> Continue with Google</button>
-            </form>
-            <div className="access-note"><LockKeyhole size={15} aria-hidden /> For approved Rizurf team members</div>
+            <div className="landing-actions">
+              <Link href="/apply" className="button primary"><FileUp size={18} aria-hidden /> Apply / Submit résumé</Link>
+              <form action={login}>
+                <button className="button google-button" aria-describedby="recruiter-access-note">
+                  <GoogleLogo /> Continue with Google
+                </button>
+              </form>
+            </div>
+            <div id="recruiter-access-note" className="access-note"><LockKeyhole size={15} aria-hidden /> Google sign-in for Rizurf recruiters</div>
           </div>
           <figure className="landing-visual" aria-label="An example voice shortlist showing a candidate, a recording, and the internship dates">
             <div className="visual-grid" />

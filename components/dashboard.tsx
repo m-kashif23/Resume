@@ -13,7 +13,8 @@ export function Dashboard({ candidates }: { candidates: CandidateMatch[] }) {
   const needsReview = candidates.filter((candidate) => candidate.status === "Needs review").length;
   const stats = [
     { label: "Total candidates", value: candidates.length, icon: Users },
-    { label: "New applications", value: candidates.filter((item) => item.status === "New").length, icon: Inbox },
+    { label: "New applications", value: candidates.filter((item) => item.status === "New" ||
+      (item.status === "Needs review" && item.applicationSubmittedAt)).length, icon: Inbox },
     { label: "Shortlisted", value: candidates.filter((item) => item.status === "Shortlisted").length, icon: Check },
   ];
   return (

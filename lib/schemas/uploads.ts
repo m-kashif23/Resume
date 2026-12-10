@@ -9,14 +9,17 @@ export const PDF = "application/pdf";
 export const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export const acceptedResumes = ".pdf,.docx,application/pdf," + DOCX;
 
+export const resumeUploadSchema = z.object({
+  id: idSchema,
+  kind: z.literal("resume"),
+  name: z.string().trim().min(1).max(255, "Use a shorter résumé filename.").regex(/^[^/\\\u0000-\u001f]+$/u, "The résumé filename contains unsupported characters."),
+  size: z.number().int().positive("Choose a résumé that is not empty.").max(MAX_FILE_SIZE, "The résumé must be 10 MB or smaller."),
+  mime: z.enum([PDF, DOCX], "Upload a PDF or DOCX résumé."),
+});
+export type ResumeUpload = z.infer<typeof resumeUploadSchema>;
+
 export const uploadSchema = z.discriminatedUnion("kind", [
-  z.object({
-    id: idSchema,
-    kind: z.literal("resume"),
-    name: z.string().trim().min(1).max(255).regex(/^[^/\\\u0000-\u001f]+$/u),
-    size: z.number().int().positive().max(MAX_FILE_SIZE),
-    mime: z.enum([PDF, DOCX]),
-  }),
+  resumeUploadSchema,
   z.object({
     id: idSchema,
     kind: z.literal("voice"),

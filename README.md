@@ -53,6 +53,8 @@ The browser sends at most 2 MiB per upload request. The server forwards each chu
 
 ## Where files and records go
 
+Share **/apply** with applicants. They can submit a PDF or DOCX résumé up to 10 MB without signing in. Rizurf stores the file in the admin Drive and lists the application under **Needs review** with the requested role and dates. Recruiters sign in with Google to review files or shortlist applicants.
+
 ~~~text
 Rizurf Hiring/
 ├── Intake/                         # Uploaded drafts and recordings awaiting review

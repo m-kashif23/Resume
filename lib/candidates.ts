@@ -11,7 +11,8 @@ import {
   candidateMatch, emptyCandidate, type Candidate, type VoiceNote,
   type candidateFields, type saveResumeSchema, type shortlistSchema, type voiceInputSchema,
 } from "./schemas/candidate";
-import type { UploadRequest } from "./schemas/uploads";
+import type { ApplicationFields } from "./schemas/application";
+import { DOCX, type ResumeUpload } from "./schemas/uploads";
 
 const parsing = new Set<string>();
 
@@ -44,7 +45,7 @@ function fallbackName(filename: string) {
   return filename.replace(/\.(pdf|docx)$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 160) || "Untitled resume";
 }
 
-export async function registerResume(payload: Extract<UploadRequest, { kind: "resume" }>, file: drive_v3.Schema$File, email: string) {
+export async function registerResume(payload: ResumeUpload, file: drive_v3.Schema$File, email: string) {
   const existing = (await candidateRows()).find(({ value }) => value.id === payload.id);
   if (existing) {
     if (existing.value.uploadedBy !== email) throw new AppError(409, "This resume upload already exists.");
@@ -63,6 +64,35 @@ export async function registerResume(payload: Extract<UploadRequest, { kind: "re
   });
 }
 
+export async function registerApplication(payload: ResumeUpload, file: drive_v3.Schema$File, fields: ApplicationFields) {
+  if (!file.id) throw new AppError(503, "Drive did not return the résumé ID.");
+  const fileId = file.id;
+  const findApplication = async () => (await candidateRows()).find(({ value }) => value.applicationSubmittedAt &&
+    (value.id === payload.id || value.resumeFileId === fileId));
+  if (await findApplication()) return;
+
+  if (payload.mime === DOCX) {
+    const { default: JSZip } = await import("jszip");
+    const source = await streamDriveFile(fileId);
+    const contents = await source.arrayBuffer();
+    const document = await JSZip.loadAsync(contents).catch(() => null);
+    if (!document?.file("[Content_Types].xml") || !document.file("word/document.xml")) {
+      await trashDriveFile(fileId).catch(() => undefined);
+      throw new AppError(415, "This file is not a readable DOCX résumé. Choose a Word document or PDF.");
+    }
+  }
+
+  const candidate = emptyCandidate(payload.id, "");
+  try {
+    await writeCandidate({
+      ...candidate, ...fields, applicationSubmittedAt: candidate.createdAt, status: "Needs review", parseState: "Pending",
+      resumeFileId: fileId, resumeLink: driveLink(fileId), resumeName: payload.name, resumeMime: payload.mime,
+    }, { applicationReceipt: true });
+  } catch (error) {
+    if (!(await findApplication())) throw error;
+  }
+}
+
 export async function readResume(id: string) {
   const entry = await candidateRow(id);
   const candidate = entry.value;
@@ -74,7 +104,10 @@ export async function readResume(id: string) {
     try {
       const file = await streamDriveFile(candidate.resumeFileId);
       const fields = await parseResume(Buffer.from(await file.arrayBuffer()), candidate.resumeMime, candidate.resumeName);
-      updated = { ...candidate, ...fields, parseState: "Parsed", parseError: "", updatedAt: new Date().toISOString() };
+      const submitted = candidate.applicationSubmittedAt
+        ? { candidateName: candidate.candidateName, email: candidate.email, positionApplying: candidate.positionApplying }
+        : {};
+      updated = { ...candidate, ...fields, ...submitted, parseState: "Parsed", parseError: "", updatedAt: new Date().toISOString() };
     } catch (error) {
       updated = {
         ...candidate, parseState: "Failed", updatedAt: new Date().toISOString(),
@@ -129,8 +162,13 @@ export async function saveResume(id: string, input: z.infer<typeof saveResumeSch
   const target = targetId ? duplicates.find(({ value }) => value.id === targetId) : undefined;
   if (targetId && !target) throw new AppError(409, "The matching candidate changed. Reload the review and try again.");
   const original = target ?? draft;
+  const application = draft.value.applicationSubmittedAt ? {
+    applicationSubmittedAt: draft.value.applicationSubmittedAt,
+    internshipStart: draft.value.internshipStart,
+    internshipEnd: draft.value.internshipEnd,
+  } : {};
   const candidate: Candidate = {
-    ...original.value, ...input.fields,
+    ...original.value, ...input.fields, ...application,
     status: target ? target.value.status : "New",
     resumeFileId: draft.value.resumeFileId, resumeLink: draft.value.resumeLink, resumeName: draft.value.resumeName,
     resumeMime: draft.value.resumeMime, parseState: "", parseError: "", updatedAt: nextRevision(original.value.updatedAt),

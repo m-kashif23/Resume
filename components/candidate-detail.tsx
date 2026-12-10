@@ -74,7 +74,8 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
         </div>
       </div>
       {isDraft && <div className="message info-message"><FileText size={19} aria-hidden /><div>{candidate.parseError ||
-        "This resume is in Drive and ready for review."}</div></div>}
+        (candidate.applicationSubmittedAt ? "This public application is ready for review." :
+          "This resume is in Drive and ready for review.")}</div></div>}
       <div className="detail-grid">
         <div className="detail-column">
           <section className="panel detail-panel">

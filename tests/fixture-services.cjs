@@ -7,6 +7,7 @@ if (!process.env.RIZURF_FIXTURE_STATE) throw new Error("The fixture needs a loca
 const files = new Map();
 const uploads = new Map();
 const books = new Map();
+const namedRanges = new Set();
 const operations = [];
 let sequence = 0;
 let activeParses = 0;
@@ -150,7 +151,15 @@ sheets.post(/^\/v4\/spreadsheets\/fixture-\d+:batchUpdate$/).query(true).reply((
   const id = new URL(uri, "https://sheets.googleapis.com").pathname.split("/").at(-1).split(":")[0];
   const book = books.get(id);
   if (!book) return problem("Workbook not found");
-  const replies = jsonBody(body).requests.map((request) => {
+  const requests = jsonBody(body).requests;
+  if (requests.some((request) => request.addNamedRange && namedRanges.has(id + ":" + request.addNamedRange.namedRange.name))) {
+    return problem("Named range already exists", 400);
+  }
+  const replies = requests.map((request) => {
+    if (request.addNamedRange) {
+      namedRanges.add(id + ":" + request.addNamedRange.namedRange.name);
+      return { addNamedRange: request.addNamedRange };
+    }
     if (request.addSheet) {
       const properties = request.addSheet.properties;
       const tab = newTab(++sequence, properties.title, properties.gridProperties.columnCount);

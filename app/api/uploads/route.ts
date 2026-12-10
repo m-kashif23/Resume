@@ -1,8 +1,8 @@
 import { requireViewer } from "@/lib/access";
 import { registerResume } from "@/lib/candidates";
-import { AppError, errorResponse, readJson } from "@/lib/errors";
-import { beginUpload, completedUpload, openTicket, sendChunk } from "@/lib/google/uploads";
-import { CHUNK_SIZE, uploadSchema } from "@/lib/schemas/uploads";
+import { errorResponse, readJson } from "@/lib/errors";
+import { beginUpload, completedUpload, openTicket, receiveChunk } from "@/lib/google/uploads";
+import { uploadSchema } from "@/lib/schemas/uploads";
 
 export const maxDuration = 90;
 
@@ -23,11 +23,7 @@ export async function PUT(request: Request) {
   try {
     const viewer = await requireViewer(request);
     const ticket = openTicket(request.headers.get("x-upload-ticket") ?? "", viewer.email);
-    const offset = Number(request.headers.get("x-upload-offset") ?? NaN);
-    if (Number(request.headers.get("content-length")) > CHUNK_SIZE) {
-      throw new AppError(413, "This upload chunk is too large.");
-    }
-    const nextOffset = await sendChunk(ticket, offset, await request.arrayBuffer());
+    const nextOffset = await receiveChunk(request, ticket);
     if (nextOffset === ticket.payload.size && ticket.payload.kind === "resume") {
       await registerResume(ticket.payload, await completedUpload(ticket), viewer.email);
     }

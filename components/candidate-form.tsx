@@ -1,4 +1,5 @@
 import type { CandidateMatch, InternshipFields, ResumeFields } from "@/lib/schemas/candidate";
+import type { ReactNode } from "react";
 
 function field(form: FormData, key: string) { return String(form.get(key) ?? "").trim(); }
 
@@ -16,7 +17,9 @@ export function readInternshipForm(form: FormData): InternshipFields {
     recruiterNotes: field(form, "recruiterNotes") };
 }
 
-export function VoiceTag() { return <span className="voice-tag">From voice</span>; }
+function FieldHeading({ children, voice }: { children: ReactNode; voice?: boolean }) {
+  return <span className="field-heading"><span>{children}</span>{voice && <span className="voice-tag">From voice</span>}</span>;
+}
 
 export function ResumeInputs({ value, voicePosition, voiceName, compact }: {
   value: Partial<CandidateMatch>; voicePosition?: boolean; voiceName?: boolean; compact?: boolean;
@@ -32,10 +35,10 @@ export function ResumeInputs({ value, voicePosition, voiceName, compact }: {
   return (
     <>
       <div className="form-grid">
-        <label><span>Name {voiceName && <VoiceTag />}</span>
+        <label><FieldHeading voice={voiceName}>Name</FieldHeading>
           <input name="candidateName" maxLength={160} defaultValue={value.candidateName} required /></label>
-        <label>Email<input name="email" type="email" maxLength={254} defaultValue={value.email} autoComplete="off" /></label>
-        <label className="full-field"><span>Position {voicePosition && <VoiceTag />}</span>
+        <label><FieldHeading>Email</FieldHeading><input name="email" type="email" maxLength={254} defaultValue={value.email} autoComplete="off" /></label>
+        <label className="full-field"><FieldHeading voice={voicePosition}>Position</FieldHeading>
           <input name="positionApplying" maxLength={180} defaultValue={value.positionApplying} /></label>
       </div>
       {!compact && extra}
@@ -51,12 +54,12 @@ export function InternshipInputs({ value, voiceStart, voiceEnd, voiceNotes }: {
   return (
     <>
       <div className="form-grid">
-        <label><span>Internship start {voiceStart && <VoiceTag />}</span>
+        <label><FieldHeading voice={voiceStart}>Internship start</FieldHeading>
           <input name="internshipStart" type="date" defaultValue={value.internshipStart} /></label>
-        <label><span>Internship end {voiceEnd && <VoiceTag />}</span>
+        <label><FieldHeading voice={voiceEnd}>Internship end</FieldHeading>
           <input name="internshipEnd" type="date" defaultValue={value.internshipEnd} /></label>
       </div>
-      <label><span>Recruiter notes {voiceNotes && <VoiceTag />}</span>
+      <label><FieldHeading voice={voiceNotes}>Recruiter notes</FieldHeading>
         <textarea name="recruiterNotes" rows={3} maxLength={6000} defaultValue={value.recruiterNotes} /></label>
     </>
   );

@@ -33,7 +33,7 @@ export const datesInOrder = {
   path: ["internshipEnd"],
 };
 
-export function validDates(fields: InternshipFields) {
+export function validDates(fields: Pick<InternshipFields, "internshipStart" | "internshipEnd">) {
   return !fields.internshipStart || !fields.internshipEnd || fields.internshipStart <= fields.internshipEnd;
 }
 
@@ -81,6 +81,7 @@ export type Candidate = ResumeFields & InternshipFields & {
   shortlistedBy: string;
   createdAt: string;
   updatedAt: string;
+  applicationSubmittedAt: string;
   parseState: "" | "Pending" | "Parsed" | "Failed";
   parseError: string;
 };
@@ -98,19 +99,19 @@ export type VoiceNote = {
 
 export type CandidateMatch = Pick<Candidate, "id" | "candidateName" | "email" | "phone" | "positionApplying" |
   "university" | "degree" | "skills" | "resumeSummary" | "status" | "internshipStart" |
-  "internshipEnd" | "recruiterNotes" | "updatedAt">;
+  "internshipEnd" | "recruiterNotes" | "updatedAt" | "applicationSubmittedAt">;
 
 export function candidateMatch(candidate: Candidate): CandidateMatch {
   const { id, candidateName, email, phone, positionApplying, university, degree, skills, resumeSummary,
-    status, internshipStart, internshipEnd, recruiterNotes, updatedAt } = candidate;
+    status, internshipStart, internshipEnd, recruiterNotes, updatedAt, applicationSubmittedAt } = candidate;
   return { id, candidateName, email, phone, positionApplying, university, degree, skills, resumeSummary,
-    status, internshipStart, internshipEnd, recruiterNotes, updatedAt };
+    status, internshipStart, internshipEnd, recruiterNotes, updatedAt, applicationSubmittedAt };
 }
 
 export function emptyCandidate(id: string, uploadedBy: string): Candidate {
   const now = new Date().toISOString();
   return {
-    id, uploadedBy, createdAt: now, updatedAt: now,
+    id, uploadedBy, createdAt: now, updatedAt: now, applicationSubmittedAt: "",
     candidateName: "", email: "", phone: "", positionApplying: "", university: "", degree: "", skills: [],
     resumeSummary: "", status: "New", internshipStart: "", internshipEnd: "", recruiterNotes: "",
     voiceTranscript: "", resumeFileId: "", resumeLink: "", resumeName: "", resumeMime: "", voiceFileIds: [],

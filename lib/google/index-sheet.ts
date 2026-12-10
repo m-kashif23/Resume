@@ -8,7 +8,7 @@ const candidateHeaders = [
   "id", "candidateName", "email", "phone", "positionApplying", "university", "degree", "skills", "resumeSummary",
   "status", "internshipStart", "internshipEnd", "recruiterNotes", "voiceTranscript", "resumeFileId", "resumeLink",
   "voiceFileIds", "uploadedBy", "shortlistedBy", "createdAt", "updatedAt", "resumeName", "resumeMime",
-  "driveFolderId", "parseState", "parseError",
+  "driveFolderId", "parseState", "parseError", "applicationSubmittedAt",
 ] as const satisfies readonly (keyof Candidate)[];
 const noteHeaders = [
   "id", "candidateId", "fileId", "filename", "mime", "transcript", "createdBy", "createdAt",
@@ -174,9 +174,18 @@ function clearRow(tab: Tab, row: number): sheets_v4.Schema$Request {
   } };
 }
 
-export async function writeCandidate(candidate: Candidate, options: { row?: number; clearDraft?: number; note?: VoiceNote } = {}) {
+export async function writeCandidate(candidate: Candidate, options: {
+  row?: number; clearDraft?: number; note?: VoiceNote; applicationReceipt?: boolean;
+} = {}) {
   const { spreadsheetId, candidates, notes } = await ensureWorkspace();
   const requests = [writeRow(candidates, candidate, options.row)];
+  if (options.applicationReceipt) {
+    // Sheets enforces unique range names and commits the receipt and row atomically.
+    requests.unshift({ addNamedRange: { namedRange: {
+      name: "Application_" + candidate.id.replaceAll("-", ""),
+      range: { sheetId: candidates.id, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 1 },
+    } } });
+  }
   if (options.clearDraft != null) requests.push(clearRow(candidates, options.clearDraft));
   if (options.note) requests.push(writeRow(notes, options.note));
   await googleAdmin().sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests } });
