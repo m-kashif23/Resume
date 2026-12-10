@@ -5,6 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { OAuth2Client } from "google-auth-library";
 
 const redirect = "http://localhost:53682/oauth2/callback";
+const startPath = "/oauth2/start";
 const driveScope = "https://www.googleapis.com/auth/drive.file";
 const clientId = process.env.GOOGLE_CLIENT_ID;
 const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -26,6 +27,10 @@ const link = client.generateAuthUrl({
 
 const server = createServer(async (request, response) => {
   const callback = new URL(request.url ?? "/", redirect);
+  if (request.method === "GET" && callback.pathname === startPath) {
+    response.writeHead(302, { location: link, "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
+    return;
+  }
   if (callback.pathname !== "/oauth2/callback") { response.writeHead(404).end(); return; }
   if (callback.searchParams.get("state") !== state) { response.writeHead(400).end("Invalid OAuth state."); return; }
   try {
@@ -62,4 +67,4 @@ server.on("error", () => {
   console.error("Could not open the OAuth callback on localhost:53682.");
   process.exitCode = 1;
 });
-server.listen(53682, "localhost", () => console.log("Open this link in a browser and approve access as the admin:\n" + link));
+server.listen(53682, "localhost", () => console.log("Open this link in a browser and approve access as the admin:\n" + new URL(startPath, redirect).href));
