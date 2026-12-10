@@ -1,0 +1,44 @@
+{
+  "name": "rizurf-hiring",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13.0 <25" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "seed": "tsx scripts/seed.ts",
+    "google:token": "tsx scripts/google-token.ts",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "framer-motion": "^12.0.0",
+    "google-auth-library": "^11.4.0",
+    "googleapis": "^191.0.0",
+    "lucide-react": "^0.577.0",
+    "mammoth": "^1.12.0",
+    "next": "^16.5.1",
+    "next-auth": "5.0.0-beta.32",
+    "openai": "^7.72.0",
+    "pdf-parse": "^2.4.5",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "write-excel-file": "4.1.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.0",
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jszip": "^3.10.1",
+    "nock": "^14.0.0",
+    "tailwindcss": "^4.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.9.0"
+  }
+}
