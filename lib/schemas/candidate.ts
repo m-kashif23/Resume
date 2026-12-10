@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-export const PIPELINE = ["New", "Shortlisted", "On hold", "Contacted", "Rejected"] as const;
+export const PIPELINE = ["New", "Shortlisted", "Approved", "On hold", "Contacted", "Rejected"] as const;
 export const STATUSES = [...PIPELINE, "Needs review"] as const;
 export const statusSchema = z.enum(STATUSES);
 export type Status = z.infer<typeof statusSchema>;
 
 /** Decisions a recruiter can record from a voice or typed note. */
-export const DECISIONS = ["Shortlisted", "On hold", "Rejected"] as const;
+export const DECISIONS = ["Shortlisted", "Approved", "On hold", "Rejected"] as const;
 export const decisionSchema = z.enum(DECISIONS);
 export type Decision = z.infer<typeof decisionSchema>;
 
@@ -44,8 +44,14 @@ export function validDates(fields: Pick<InternshipFields, "internshipStart" | "i
 
 export const candidateFields = resumeFields.extend(internshipFields.shape).extend({
   status: z.enum(PIPELINE),
+  interviewFeedback: text(6000).optional(),
   expectedUpdatedAt: z.iso.datetime(),
 }).refine(validDates, datesInOrder);
+
+export const candidateDecision = z.strictObject({
+  status: decisionSchema,
+  expectedUpdatedAt: z.iso.datetime(),
+});
 
 export const saveResumeSchema = z.object({
   fields: resumeFields,
@@ -88,6 +94,7 @@ export type Candidate = ResumeFields & InternshipFields & {
   createdAt: string;
   updatedAt: string;
   applicationSubmittedAt: string;
+  interviewFeedback: string;
   parseState: "" | "Pending" | "Parsed" | "Failed";
   parseError: string;
 };
@@ -101,6 +108,15 @@ export type VoiceNote = {
   transcript: string;
   createdBy: string;
   createdAt: string;
+};
+
+export type HiringDecision = {
+  id: string;
+  candidateId: string;
+  previousStatus: Status | "";
+  status: Status;
+  madeBy: string;
+  madeAt: string;
 };
 
 export type CandidateMatch = Pick<Candidate, "id" | "candidateName" | "email" | "phone" | "positionApplying" |
@@ -119,7 +135,7 @@ export function emptyCandidate(id: string, uploadedBy: string): Candidate {
   return {
     id, uploadedBy, createdAt: now, updatedAt: now, applicationSubmittedAt: "",
     candidateName: "", email: "", phone: "", positionApplying: "", university: "", degree: "", skills: [],
-    resumeSummary: "", status: "New", internshipStart: "", internshipEnd: "", recruiterNotes: "",
+    resumeSummary: "", status: "New", internshipStart: "", internshipEnd: "", recruiterNotes: "", interviewFeedback: "",
     voiceTranscript: "", resumeFileId: "", resumeLink: "", resumeName: "", resumeMime: "", voiceFileIds: [],
     driveFolderId: "", shortlistedBy: "", parseState: "", parseError: "",
   };

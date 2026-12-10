@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { encode } from "next-auth/jwt";
 import { PDFDocument, StandardFonts } from "pdf-lib";
@@ -14,6 +14,22 @@ async function signIn(context: BrowserContext, email: string, name: string) {
   const cookie = "authjs.session-token";
   const token = await encode({ token: { email, name, sub: email }, secret: fixtureSecret, salt: cookie });
   await context.addCookies([{ name: cookie, value: token, url: fixtureUrl, httpOnly: true, sameSite: "Lax" }]);
+}
+
+async function signInThroughGoogle(page: Page, email: string, verified = true) {
+  await page.route("https://accounts.google.com/**", async (route) => {
+    const authorize = new URL(route.request().url());
+    expect(authorize.searchParams.get("scope")).toBe("openid email profile");
+    const callback = new URL(authorize.searchParams.get("redirect_uri")!);
+    const nonce = authorize.searchParams.get("nonce") ?? undefined;
+    const code = Buffer.from(JSON.stringify({ email, verified, nonce })).toString("base64url");
+    callback.searchParams.set("code", code);
+    const state = authorize.searchParams.get("state");
+    if (state) callback.searchParams.set("state", state);
+    await route.fulfill({ status: 302, headers: { location: callback.toString() } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue with Google" }).click();
 }
 
 async function pdf(text: string, large = false) {
@@ -265,7 +281,8 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
     await expect(mobile.getByRole("button", { name: "Attach a resume" })).toHaveCount(0);
     await mobile.getByRole("button", { name: "Create candidate", exact: true }).click();
     await expect(mobile.getByLabel("Name", { exact: true })).toHaveValue("New person");
-    await mobile.getByRole("button", { name: "Shortlist", exact: true }).click();
+    await mobile.getByRole("dialog", { name: "Review decision" })
+      .getByRole("button", { name: "Shortlist", exact: true }).click();
     await expect(mobile.getByRole("heading", { name: "New person" })).toBeVisible();
     await mobile.screenshot({ path: "test-results/candidate-mobile.png", fullPage: true });
   } finally { await team.close(); }
@@ -503,5 +520,139 @@ test("signed-out application, private resume review and responsive shortlist lay
     });
   } finally {
     await Promise.all([anonymous.close(), team.close()]);
+  }
+});
+
+test("owner-managed access, verified Google sign-in and durable hiring decisions", async ({ page, context, browser }) => {
+  await signIn(context, adminAddress, "Rizurf Owner");
+  await page.goto("/dashboard");
+  const member = "new.recruiter@example.test";
+  const menu = () => page.getByLabel("Account menu", { exact: true });
+  async function manager() {
+    await menu().click();
+    await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Manage Access", exact: true }).click();
+    const modal = page.getByRole("dialog", { name: "Manage Access" });
+    await expect(modal.getByText(adminAddress, { exact: true })).toBeVisible();
+    return modal;
+  }
+
+  let modal = await manager();
+  const address = modal.getByLabel("Email address");
+  await address.fill("invalid");
+  await modal.getByRole("button", { name: "Add access" }).click();
+  await expect(modal.getByRole("alert")).toContainText("valid email");
+  await address.fill("  NEW.RECRUITER@EXAMPLE.TEST  ");
+  await modal.getByRole("button", { name: "Add access" }).click();
+  await expect(modal.getByRole("status")).toContainText("Access added for " + member);
+  expect((await context.request.post("/api/manage-access", { data: { email: "  NEW.RECRUITER@EXAMPLE.TEST  " } })).status()).toBe(409);
+  expect((await context.request.delete("/api/manage-access", { data: { email: adminAddress } })).status()).toBe(403);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.reload();
+  modal = await manager();
+  await expect(modal.getByText(member, { exact: true })).toBeVisible();
+  await expect(modal.getByRole("button", { name: "Remove access for " + adminAddress })).toHaveCount(0);
+  await modal.getByRole("button", { name: "Close" }).click();
+
+  const signedOutApplicant = {
+    candidateName: "Access Flow Example", email: "access-flow@example.test", positionApplying: "Operations Intern",
+    internshipStart: "2027-05-01", internshipEnd: "2027-06-30",
+  };
+  const resumeName = "access-flow-example.pdf";
+  const file = await pdf("Synthetic application for checking the authorised team workflow.");
+  await applyFor(browser, { details: signedOutApplicant, file: { name: resumeName, mimeType: "application/pdf", buffer: file } });
+  const saved = records(await snapshot(), "Candidates").find((row) => row.email === signedOutApplicant.email)!;
+  const candidate = "/candidates/" + saved.id;
+  const documentLink = "/api" + candidate + "/files/" + saved.resumeFileId;
+  const team = await browser.newContext({ baseURL: fixtureUrl, viewport: { width: 390, height: 800 } });
+  const unverified = await browser.newContext({ baseURL: fixtureUrl });
+  try {
+    const denied = await unverified.newPage();
+    await signInThroughGoogle(denied, member, false);
+    await expect(denied.getByRole("heading", { name: "No access" })).toBeVisible();
+    expect((await unverified.request.get(documentLink)).status()).toBe(401);
+
+    const recruiter = await team.newPage();
+    await signInThroughGoogle(recruiter, member);
+    await expect(recruiter.getByRole("heading", { name: "Hiring overview" })).toBeVisible();
+    await recruiter.getByLabel("Account menu", { exact: true }).click();
+    await expect(recruiter.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+    await expect(recruiter.getByRole("button", { name: "Manage Access", exact: true })).toHaveCount(0);
+    expect((await team.request.get("/api/manage-access")).status()).toBe(403);
+    expect((await team.request.post("/api/manage-access", { data: { email: "another@example.test" } })).status()).toBe(403);
+
+    await recruiter.getByRole("link", { name: /Access Flow Example/ }).click();
+    await expect(recruiter.getByText(resumeName, { exact: true })).toBeVisible();
+    const resume = await team.request.get(documentLink);
+    expect(resume.status()).toBe(200);
+    expect(await resume.body()).toEqual(file);
+    const action = recruiter.getByRole("region", { name: "Hiring decision" });
+    for (const [label, status] of [["Shortlist", "Shortlisted"], ["Put on hold", "On hold"], ["Reject", "Rejected"], ["Approve", "Approved"]]) {
+      await action.getByRole("button", { name: label, exact: true }).click();
+      await expect(recruiter.locator(".detail-subline").getByText(status, { exact: true })).toBeVisible();
+    }
+    await recruiter.getByRole("button", { name: "Edit", exact: true }).click();
+    const editor = recruiter.getByRole("dialog", { name: "Edit candidate" });
+    await editor.getByLabel("Interview feedback").fill("Explained the test project clearly.");
+    await editor.getByLabel("Recruiter notes").fill("Contact after the assessment.");
+    await editor.getByLabel(/^Internship end/).fill("2027-07-31");
+    await editor.getByRole("button", { name: "Save changes" }).click();
+    await expect(recruiter.getByText("Explained the test project clearly.")).toBeVisible();
+    await recruiter.reload();
+    await expect(recruiter.getByText("31 Jul 2027", { exact: true })).toBeVisible();
+    await expect(action.getByRole("list", { name: "Decision history" })).toContainText("Rejected → Approved");
+
+    const edited = records(await snapshot(), "Candidates").find((row) => row.id === saved.id)!;
+    const concurrent = { data: { status: "Rejected", expectedUpdatedAt: edited.updatedAt } };
+    const outcomes = await Promise.all([
+      team.request.post("/api" + candidate + "/decision", concurrent),
+      team.request.post("/api" + candidate + "/decision", concurrent),
+    ]);
+    expect(outcomes.map((outcome) => outcome.status()).sort()).toEqual([200, 409]);
+    await recruiter.reload();
+    await expect(recruiter.locator(".detail-subline").getByText("Rejected", { exact: true })).toBeVisible();
+    await recruiter.getByRole("button", { name: "Record a note" }).click();
+    await recruiter.getByRole("button", { name: "Type a note" }).click();
+    await recruiter.getByLabel("Your note").fill("Approve Access Flow Example after the assessment.");
+    await recruiter.getByRole("button", { name: "Read note" }).click();
+    const review = recruiter.getByRole("dialog", { name: "Review decision" });
+    await expect(review.getByRole("radio", { name: "Approve" })).toBeChecked();
+    await review.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(recruiter.locator(".detail-subline").getByText("Approved", { exact: true })).toBeVisible();
+    await recruiter.goto("/dashboard");
+    await expect(recruiter.locator(".stat-tile").filter({ has: recruiter.getByText("Approved", { exact: true }) }).locator("dd")).toHaveText("1");
+    await recruiter.goto(candidate);
+
+    modal = await manager();
+    await modal.getByRole("button", { name: "Remove access for " + member }).click();
+    let confirm = page.getByRole("dialog", { name: "Remove access?" });
+    await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect((await team.request.get("/api/workspace-access")).status()).toBe(204);
+    await modal.getByRole("button", { name: "Remove access for " + member }).click();
+    confirm = page.getByRole("dialog", { name: "Remove access?" });
+    await confirm.getByRole("button", { name: "Remove access", exact: true }).click();
+    await expect(modal.getByRole("status")).toContainText("Access removed for " + member);
+    expect((await team.request.get(documentLink)).status()).toBe(401);
+    expect((await team.request.post("/api" + candidate + "/decision",
+      { data: { status: "Rejected", expectedUpdatedAt: saved.updatedAt } })).status()).toBe(401);
+    expect((await team.request.post("/api/voice", { data: {} })).status()).toBe(401);
+    await recruiter.bringToFront();
+    await recruiter.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(recruiter.getByRole("heading", { name: "No access" })).toBeVisible();
+    const latest = await snapshot();
+    expect(records(latest, "Team access").find((row) => row.email === member)?.revokedAt).toBeTruthy();
+    expect(records(latest, "Candidates").find((row) => row.id === saved.id)).toMatchObject({
+      status: "Approved", internshipEnd: "2027-07-31", interviewFeedback: "Explained the test project clearly.",
+      recruiterNotes: "Contact after the assessment.",
+    });
+    const history = records(latest, "Hiring decisions").filter((row) => row.candidateId === saved.id);
+    expect(history.map((decision) => decision.status)).toEqual(["Shortlisted", "On hold", "Rejected", "Approved", "Rejected", "Approved"]);
+    expect(history.every((decision) => decision.madeBy === member && decision.madeAt)).toBe(true);
+    await signInThroughGoogle(denied, member);
+    await expect(denied.getByRole("heading", { name: "No access" })).toBeVisible();
+    await page.goto(candidate);
+    await expect(page.getByRole("region", { name: "Hiring decision" })).toContainText(member);
+  } finally {
+    await Promise.all([team.close(), unverified.close()]);
   }
 });

@@ -23,8 +23,8 @@ export async function POST(request: Request, { params }: Context) {
 
 export async function PUT(request: Request, { params }: Context) {
   try {
-    await requireViewer(request);
+    const viewer = await requireViewer(request);
     const data = await readJson(request, saveResumeSchema);
-    return Response.json(await saveResume(idSchema.parse((await params).id), data));
+    return Response.json(await saveResume(idSchema.parse((await params).id), data, viewer.email));
   } catch (error) { return errorResponse(error); }
 }

@@ -174,6 +174,7 @@ summary::-webkit-details-marker { display: none; }
   color: var(--accent); background: var(--accent-wash);
 }
 .status-pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.status-approved { color: var(--accent); background: var(--accent-wash); }
 .status-shortlisted { color: var(--good); background: var(--good-wash); }
 .status-on-hold { color: var(--ink-2); background: var(--neutral-wash); }
 .status-contacted { color: var(--indigo); background: var(--indigo-wash); }
@@ -343,8 +344,15 @@ summary::-webkit-details-marker { display: none; }
 .account-menu strong, .account-menu small { display: block; overflow-wrap: anywhere; }
 .account-menu small { color: var(--muted); font-size: .875rem; }
 .account-role { display: inline-block; margin: 10px 0; padding: 3px 10px; border-radius: var(--r-pill); color: var(--accent); background: var(--accent-wash); font-size: .8125rem; font-weight: 600; }
-.account-menu form { border-top: 1px solid var(--hairline-soft); padding-top: 8px; }
+.account-menu-actions { border-top: 1px solid var(--hairline-soft); padding-top: 8px; }
 .account-menu .button { width: 100%; justify-content: flex-start; }
+.access-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.access-section h3 { font-size: 1rem; margin-bottom: 8px; }
+.access-list { list-style: none; margin: 0; padding: 0; }
+.access-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 52px; border-top: 1px solid var(--hairline-soft); padding-block: 4px; }
+.access-list li > span { flex: 1 0 165px; min-width: 0; overflow-wrap: anywhere; }
+.access-list li > svg, .access-list li > strong { color: var(--accent); }
+.access-loading { display: flex; align-items: center; gap: 8px; }
 .action-menu a {
   display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: 10px;
   white-space: nowrap; font-size: .9375rem; color: var(--ink);
@@ -391,7 +399,7 @@ summary::-webkit-details-marker { display: none; }
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 80%, transparent); mask-image: linear-gradient(90deg, transparent, #000 30%, #000 80%, transparent);
 }
 .banner-wave i { max-width: 8px; }
-.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 16px 0 40px; }
+.stat-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin: 16px 0 40px; }
 .stat-tile { padding: 20px 22px 22px; border-radius: var(--r-md); background: var(--panel); box-shadow: var(--shadow-card); }
 .stat-tile dt { color: var(--muted); font-size: .9375rem; }
 .stat-tile dd { margin-top: 6px; font-size: clamp(2rem, 1.5rem + 1.5vw, 2.75rem); font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -475,6 +483,11 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--teal); }
 .detail-panel h2 { margin-bottom: 16px; font-size: 1.375rem; letter-spacing: -.025em; }
 .detail-panel h3 { margin: 18px 0 6px; font-size: 1rem; letter-spacing: -.015em; }
 .detail-panel p { color: var(--ink-2); overflow-wrap: anywhere; }
+.candidate-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.candidate-actions + .message, .candidate-actions + .decision-notice { margin-top: 10px; }
+.decision-history { list-style: none; margin: 0; padding: 0; }
+.decision-history li { padding: 9px 0; border-top: 1px solid var(--hairline-soft); overflow-wrap: anywhere; }
+.decision-history small { display: block; margin-top: 3px; color: var(--muted); font-size: .875rem; }
 .detail-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
 .detail-fields dt { color: var(--muted); font-size: .8125rem; }
 .detail-fields dd { margin-top: 2px; overflow-wrap: anywhere; }
@@ -564,7 +577,7 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--teal); }
 /* Voice decision: Shortlist / Hold / Reject */
 .decision-picker { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 8px; }
 .decision-picker legend { display: flex; align-items: center; gap: 8px; padding: 0; margin-bottom: 8px; width: 100%; font-size: .875rem; font-weight: 600; }
-.decision-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.decision-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .form-stack .decision-option {
   position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 50px;
   padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--r-pill); background: var(--panel);
@@ -576,6 +589,7 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--teal); }
 .decision-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .decision-option:has(input:disabled) { opacity: .6; cursor: not-allowed; }
 .form-stack .decision-shortlist:has(input:checked) { border-color: var(--good); background: var(--good-wash); color: var(--good); font-weight: 600; }
+.form-stack .decision-approve:has(input:checked) { border-color: var(--accent); background: var(--accent-wash); color: var(--accent); font-weight: 600; }
 .form-stack .decision-hold:has(input:checked) { border-color: var(--ink-2); background: var(--neutral-wash); color: var(--ink); font-weight: 600; }
 .form-stack .decision-reject:has(input:checked) { border-color: var(--danger); background: var(--danger-wash); color: var(--danger); font-weight: 600; }
 .save-decision-reject { background: var(--danger-solid); color: #fff; }
@@ -647,6 +661,8 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--teal); }
 }
 @media (max-width: 520px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .access-form { grid-template-columns: minmax(0, 1fr); }
+  .decision-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sheet-footer .dialog-actions { justify-content: stretch; }
   .sheet-footer .button { flex: 1; }
   .recruiter-link { padding-inline: 8px; font-size: .875rem; }

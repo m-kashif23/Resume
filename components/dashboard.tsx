@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Check, Mic, Pause, X } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, Mic, Pause, X } from "lucide-react";
 import { motion, MotionConfig } from "framer-motion";
 import type { CandidateMatch } from "@/lib/schemas/candidate";
 import { CandidateBrowser } from "./candidate-browser";
@@ -17,7 +17,9 @@ export function Dashboard({ candidates }: { candidates: CandidateMatch[] }) {
     { label: "New applications", value: candidates.filter((item) => item.status === "New" ||
       (item.status === "Needs review" && item.applicationSubmittedAt)).length },
     { label: "Shortlisted", value: count("Shortlisted") },
+    { label: "Approved", value: count("Approved") },
     { label: "On hold", value: count("On hold") },
+    { label: "Rejected", value: count("Rejected") },
   ];
   return (
     <MotionConfig reducedMotion="user">
@@ -32,6 +34,7 @@ export function Dashboard({ candidates }: { candidates: CandidateMatch[] }) {
             <p>Say the candidate’s name and your decision. Rizurf matches the resume and saves the dates and notes for you.</p>
             <ul className="banner-decisions" aria-label="Decisions you can say">
               <li><Check size={15} aria-hidden /> Shortlist</li>
+              <li><BadgeCheck size={15} aria-hidden /> Approve</li>
               <li><Pause size={14} aria-hidden /> Hold</li>
               <li><X size={15} aria-hidden /> Reject</li>
             </ul>

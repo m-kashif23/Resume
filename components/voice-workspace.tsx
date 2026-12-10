@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AudioLines, Check, Keyboard, Mic, Pause, Plus, Square, X } from "lucide-react";
+import { AudioLines, BadgeCheck, Check, Keyboard, Mic, Pause, Plus, Square, X } from "lucide-react";
 import { api, json, uploadMedia } from "@/lib/browser-api";
 import { endFromDuration } from "@/lib/dates";
 import type { VoiceFields } from "@/lib/openai/voice";
@@ -24,6 +24,7 @@ export function useVoice() {
 
 const decisionOptions = [
   { value: "Shortlisted", label: "Shortlist", action: "Shortlist", className: "decision-shortlist", icon: Check },
+  { value: "Approved", label: "Approve", action: "Approve", className: "decision-approve", icon: BadgeCheck },
   { value: "On hold", label: "Hold", action: "Put on hold", className: "decision-hold", icon: Pause },
   { value: "Rejected", label: "Reject", action: "Reject", className: "decision-reject", icon: X },
 ] as const satisfies readonly { value: Decision; label: string; action: string; className: string; icon: unknown }[];
@@ -178,8 +179,8 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
           {error && (!result || picking) && <Alert>{error}</Alert>}
           {!result && (
             <div className="voice-compose">
-              <p className="help-text">{pinned ? "Recording for " + pinned.candidateName + ". Say shortlist, hold or reject, and add any notes." :
-                "Say the candidate’s name and your decision (shortlist, hold or reject), plus internship dates and any notes."}</p>
+              <p className="help-text">{pinned ? "Recording for " + pinned.candidateName + ". Say approve, shortlist, hold or reject, and add any notes." :
+                "Say the candidate’s name and your decision, plus internship dates and any notes."}</p>
               {typedMode ? (
                 <form className="form-stack" onSubmit={submitTyped}>
                   <label>Your note<textarea value={typed} onChange={(event) => setTyped(event.target.value)}

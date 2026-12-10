@@ -1,17 +1,19 @@
 import { redirect } from "next/navigation";
-import { auth, oauthConfigured, roleForEmail } from "@/auth";
+import { cache } from "react";
+import { auth, oauthConfigured } from "@/auth";
 import { AppError } from "./errors";
+import { roleForEmail } from "./team-access";
 
 export type Viewer = { email: string; name: string; role: "admin" | "team" };
 
-export async function getViewer(): Promise<Viewer | null> {
+export const getViewer = cache(async (): Promise<Viewer | null> => {
   if (!oauthConfigured()) return null;
   const session = await auth();
   const email = session?.user?.email?.toLowerCase();
-  const role = roleForEmail(email);
+  const role = await roleForEmail(email);
   if (!email || !role) return null;
   return { email, role, name: session?.user?.name?.trim() || email.split("@")[0] };
-}
+});
 
 export async function pageViewer() {
   const viewer = await getViewer();
@@ -29,7 +31,7 @@ export function requireSameOrigin(request: Request, url = request.url) {
 export async function requireViewer(request: Request, adminOnly = false) {
   const viewer = await getViewer();
   if (!viewer) throw new AppError(401, "Sign in with an approved Google account.");
-  if (adminOnly && viewer.role !== "admin") throw new AppError(403, "Only the admin can delete candidates.");
+  if (adminOnly && viewer.role !== "admin") throw new AppError(403, "Only the owner can perform this action.");
   if (request.method !== "GET" && request.method !== "HEAD") {
     requireSameOrigin(request, process.env.NEXTAUTH_URL || request.url);
   }

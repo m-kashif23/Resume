@@ -1,15 +1,16 @@
+import { randomUUID } from "node:crypto";
 import type { drive_v3 } from "googleapis/build/src/apis/drive";
 import type { z } from "zod";
 import { AppError } from "./errors";
 import { driveLink, ensureDriveFile, FOLDER, getDriveFile, moveDriveFile, renameDriveFile, streamDriveFile, trashDriveFile } from "./google/drive";
-import { candidateRows, clearCandidate, ensureWorkspace, noteRows, writeCandidate, type CandidateRow } from "./google/index-sheet";
+import { candidateRows, clearCandidate, decisionRows, ensureWorkspace, noteRows, writeCandidate, type CandidateRow } from "./google/index-sheet";
 import { completedUpload, openTicket } from "./google/uploads";
 import { matchCandidates, normalized } from "./matching";
 import { parseResume } from "./openai/resume";
 import { contactFromResume } from "./resume-corrections";
 import { extractVoice, transcribeVoice } from "./openai/voice";
 import {
-  candidateMatch, emptyCandidate, type Candidate, type VoiceNote,
+  candidateMatch, emptyCandidate, type Candidate, type Decision, type HiringDecision, type VoiceNote,
   type candidateFields, type saveResumeSchema, type shortlistSchema, type voiceInputSchema,
 } from "./schemas/candidate";
 import type { ApplicationFields } from "./schemas/application";
@@ -101,17 +102,21 @@ export async function readResume(id: string) {
       const submitted = candidate.applicationSubmittedAt
         ? { ...contactFromResume(candidate, fields), positionApplying: candidate.positionApplying }
         : {};
-      updated = { ...candidate, ...fields, ...submitted, parseState: "Parsed", parseError: "", updatedAt: new Date().toISOString() };
+      updated = { ...candidate, ...fields, ...submitted, parseState: "Parsed", parseError: "", updatedAt: nextRevision(candidate.updatedAt) };
     } catch (error) {
       updated = {
-        ...candidate, parseState: "Failed", updatedAt: new Date().toISOString(),
+        ...candidate, parseState: "Failed", updatedAt: nextRevision(candidate.updatedAt),
         parseError: error instanceof AppError ? error.message :
           "Automatic reading failed. The resume is saved in Drive. Retry or enter its details manually.",
       };
     }
     const latest = await candidateRow(id);
     if (latest.value.updatedAt !== candidate.updatedAt) return latest.value;
-    return await writeCandidate(updated, { row: latest.row });
+    try { return await writeCandidate(updated, { previous: latest }); }
+    catch (error) {
+      if (error instanceof AppError && error.status === 409) return (await candidateRow(id)).value;
+      throw error;
+    }
   } finally {
     parsing.delete(id);
   }
@@ -136,7 +141,14 @@ function nextRevision(previous?: string) {
   return new Date(Math.max(Date.now(), (Date.parse(previous ?? "") || 0) + 1)).toISOString();
 }
 
-export async function saveResume(id: string, input: z.infer<typeof saveResumeSchema>) {
+function recordedDecision(previous: Candidate | undefined, updated: Candidate, email: string, id: string = randomUUID()): HiringDecision {
+  return {
+    id, candidateId: updated.id, previousStatus: previous?.status ?? "", status: updated.status,
+    madeBy: email, madeAt: updated.updatedAt,
+  };
+}
+
+export async function saveResume(id: string, input: z.infer<typeof saveResumeSchema>, email: string) {
   const rows = await candidateRows();
   const draft = rows.find(({ value }) => value.id === id);
   const targetId = input.decision?.action === "update" ? input.decision.candidateId : null;
@@ -169,7 +181,8 @@ export async function saveResume(id: string, input: z.infer<typeof saveResumeSch
   };
   candidate.driveFolderId = await candidateFolder(candidate);
   await moveDriveFile(candidate.resumeFileId, candidate.driveFolderId);
-  return writeCandidate(candidate, { row: original.row, clearDraft: target ? draft.row : undefined });
+  return writeCandidate(candidate, { previous: original, clearDraft: target ? draft : undefined,
+    decision: target ? undefined : recordedDecision(draft.value, candidate, email) });
 }
 
 export async function editCandidate(id: string, input: z.infer<typeof candidateFields>, email: string) {
@@ -178,13 +191,34 @@ export async function editCandidate(id: string, input: z.infer<typeof candidateF
   const { expectedUpdatedAt, ...fields } = input;
   if (entry.value.updatedAt !== expectedUpdatedAt) throw new AppError(409, "This candidate was updated. Reload before editing.");
   const candidate = {
-    ...entry.value, ...fields, updatedAt: nextRevision(entry.value.updatedAt),
+    ...entry.value, ...fields, interviewFeedback: fields.interviewFeedback ?? entry.value.interviewFeedback,
+    updatedAt: nextRevision(entry.value.updatedAt),
     shortlistedBy: fields.status === "Shortlisted" && entry.value.status !== "Shortlisted" ? email : entry.value.shortlistedBy,
   };
   if (candidate.driveFolderId && folderName(candidate) !== folderName(entry.value)) {
     await renameDriveFile(candidate.driveFolderId, folderName(candidate));
   }
-  return writeCandidate(candidate, { row: entry.row });
+  return writeCandidate(candidate, { previous: entry, decision: fields.status !== entry.value.status
+    ? recordedDecision(entry.value, candidate, email) : undefined });
+}
+
+export async function decideCandidate(id: string, status: Decision, expectedUpdatedAt: string, email: string) {
+  const entry = await candidateRow(id);
+  const previous = entry.value;
+  if (previous.updatedAt !== expectedUpdatedAt) throw new AppError(409, "This candidate was updated. Refresh before recording a decision.");
+  if (previous.status === status) return previous;
+  const candidate = {
+    ...previous, status, updatedAt: nextRevision(previous.updatedAt),
+    shortlistedBy: status === "Shortlisted" ? email : previous.shortlistedBy,
+  };
+  if (previous.status === "Needs review" && candidate.resumeFileId) {
+    if (parsing.has(id)) throw new AppError(409, "Wait for the résumé to finish reading before saving a decision.");
+    candidate.driveFolderId = await candidateFolder(candidate);
+    await moveDriveFile(candidate.resumeFileId, candidate.driveFolderId);
+    candidate.parseState = "";
+    candidate.parseError = "";
+  }
+  return writeCandidate(candidate, { previous: entry, decision: recordedDecision(previous, candidate, email) });
 }
 
 export async function processVoice(input: z.infer<typeof voiceInputSchema>, email: string) {
@@ -243,19 +277,26 @@ export async function saveShortlist(input: z.infer<typeof shortlistSchema>, emai
     const voiceFolder = await ensureDriveFile("voice-notes", FOLDER, candidate.driveFolderId);
     await moveDriveFile(note.fileId, voiceFolder);
   }
-  return writeCandidate(candidate, { row: entry?.row, note });
+  try {
+    return await writeCandidate(candidate, { previous: entry ?? undefined, note,
+      decision: recordedDecision(entry?.value, candidate, email, note.id) });
+  } catch (error) {
+    const saved = (await noteRows()).find(({ value }) => value.id === input.noteId);
+    if (saved) return (await candidateRow(saved.value.candidateId)).value;
+    throw error;
+  }
 }
 
 export async function deleteCandidate(id: string) {
   const entry = await candidateRow(id);
-  const notes = await noteRows(id);
+  const [notes, decisions] = await Promise.all([noteRows(id), decisionRows(id)]);
   const candidate = entry.value;
   const driveIds = new Set([candidate.resumeFileId, ...candidate.voiceFileIds, ...notes.map(({ value }) => value.fileId)]);
   driveIds.delete("");
   // Trash the indexed media explicitly so drafts and older rows are handled as well.
   await Promise.all([...driveIds].map(trashDriveFile));
   if (candidate.driveFolderId) await trashDriveFile(candidate.driveFolderId);
-  await clearCandidate(entry, notes);
+  await clearCandidate(entry, notes, decisions);
 }
 
 export async function candidateMedia(id: string, fileId: string, range: string | null, download: boolean) {

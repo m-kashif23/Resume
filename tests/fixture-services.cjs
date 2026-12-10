@@ -1,4 +1,5 @@
 const nock = require("nock");
+const { generateKeyPairSync, sign } = require("node:crypto");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { dirname } = require("node:path");
 
@@ -50,8 +51,45 @@ function problem(message, status = 404) {
 
 nock.disableNetConnect();
 nock.enableNetConnect(/^(localhost|127\.0\.0\.1)(:\d+)?$/);
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const signer = { alg: "RS256", kid: "fixture-google-key" };
+const issuer = "https://accounts.google.com";
+const tokenEndpoint = "https://oauth2.googleapis.com/token";
+const googleProfiles = new Map();
+nock(issuer).persist().get("/.well-known/openid-configuration").reply(200, {
+  issuer, authorization_endpoint: issuer + "/o/oauth2/v2/auth", token_endpoint: tokenEndpoint,
+  jwks_uri: "https://www.googleapis.com/oauth2/v3/certs",
+  userinfo_endpoint: "https://openidconnect.googleapis.com/v1/userinfo",
+  response_types_supported: ["code"], subject_types_supported: ["public"],
+  code_challenge_methods_supported: ["S256"], id_token_signing_alg_values_supported: ["RS256"],
+  token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post"],
+});
+nock("https://www.googleapis.com").persist().get("/oauth2/v3/certs").reply(200, {
+  keys: [{ ...publicKey.export({ format: "jwk" }), ...signer, use: "sig" }],
+});
+nock("https://openidconnect.googleapis.com").persist().get("/v1/userinfo").reply(function () {
+  const accessToken = this.req.headers.authorization?.replace(/^Bearer /i, "");
+  const profile = googleProfiles.get(accessToken);
+  return profile ? [200, profile] : problem("Invalid token", 401);
+});
 nock("https://oauth2.googleapis.com").persist().post("/token")
-  .reply(200, { access_token: "fixture-access-token", expires_in: 3600, token_type: "Bearer" });
+  .reply((_, body) => {
+    const form = new URLSearchParams(body);
+    if (form.get("grant_type") !== "authorization_code") {
+      return [200, { access_token: "fixture-access-token", expires_in: 3600, token_type: "Bearer" }];
+    }
+    const profile = JSON.parse(Buffer.from(form.get("code"), "base64url").toString("utf8"));
+    const now = Math.floor(Date.now() / 1000);
+    const identity = { sub: profile.email, name: "Fixture Recruiter", email: profile.email, email_verified: profile.verified };
+    const claims = { ...identity, iss: issuer, aud: "fixture-google-client",
+      nonce: profile.nonce, iat: now, exp: now + 600 };
+    const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const content = encode(signer) + "." + encode(claims);
+    const idToken = content + "." + sign("RSA-SHA256", Buffer.from(content), privateKey).toString("base64url");
+    const accessToken = nextId();
+    googleProfiles.set(accessToken, identity);
+    return [200, { access_token: accessToken, id_token: idToken, expires_in: 3600, token_type: "Bearer" }];
+  });
 
 const drive = nock("https://www.googleapis.com").persist();
 drive.get("/drive/v3/files/generateIds").query(true).reply(() => [200, { ids: [nextId()] }]);
@@ -162,7 +200,7 @@ sheets.post(/^\/v4\/spreadsheets\/fixture-\d+:batchUpdate$/).query(true).reply((
     }
     if (request.addSheet) {
       const properties = request.addSheet.properties;
-      const tab = newTab(++sequence, properties.title, properties.gridProperties.columnCount);
+      const tab = newTab(properties.sheetId ?? ++sequence, properties.title, properties.gridProperties.columnCount);
       book.set(tab.sheetId, tab);
       return { addSheet: { properties: { sheetId: tab.sheetId, title: tab.title } } };
     }
@@ -223,6 +261,7 @@ openai.post("/v1/responses").reply(async (_, body) => {
     if (note.includes("New person")) fields = { ...blank, candidateName: "New person", recruiterNotes: "Available to interview", decision: null };
     else if (note.includes("Wei Lin Tan")) fields = { ...blank, candidateName: "Wei Lin Tan", recruiterNotes: "Waiting for the design brief", decision: "hold" };
     else if (note.includes("Arjun Raman")) fields = { ...blank, candidateName: "Arjun Raman", decision: "reject" };
+    else if (note.includes("Access Flow Example")) fields = { ...blank, candidateName: "Access Flow Example", decision: "approve" };
     else fields = { candidateName: "Nurr Aisyah", positionApplying: "Data Science Intern",
       internshipStart: "2027-01-12", internshipEnd: null, recruiterNotes: "strong Python and Power BI", decision: "shortlist" };
   } else {

@@ -7,9 +7,10 @@ import { ArrowLeft, AudioLines, ChevronDown, Download, ExternalLink, FileText, M
 import { api, json } from "@/lib/browser-api";
 import { showDate } from "@/lib/dates";
 import { fillFromResume, type ResumeChange } from "@/lib/resume-corrections";
-import { candidateMatch, PIPELINE, type Candidate, type ResumeFields, type VoiceNote } from "@/lib/schemas/candidate";
+import { candidateMatch, PIPELINE, type Candidate, type HiringDecision, type ResumeFields, type VoiceNote } from "@/lib/schemas/candidate";
 import { PDF } from "@/lib/schemas/uploads";
 import { InternshipInputs, readInternshipForm, readResumeForm, ResumeInputs } from "./candidate-form";
+import { CandidateDecisions } from "./candidate-decisions";
 import { ResumeReview } from "./resume-review";
 import { Alert, Avatar, Dialog, Spinner, StatusPill } from "./ui";
 import { useVoice } from "./voice-workspace";
@@ -18,7 +19,9 @@ function Detail({ label, children }: { label: string; children?: React.ReactNode
   return <div><dt>{label}</dt><dd>{children || "—"}</dd></div>;
 }
 
-export function CandidateDetail({ candidate, notes, admin }: { candidate: Candidate; notes: VoiceNote[]; admin: boolean }) {
+export function CandidateDetail({ candidate, notes, decisions, timeZone, admin }: {
+  candidate: Candidate; notes: VoiceNote[]; decisions: HiringDecision[]; timeZone: string; admin: boolean;
+}) {
   const router = useRouter();
   const { openVoice } = useVoice();
   const [dialog, setDialog] = useState<"edit" | "delete" | "review" | null>(null);
@@ -40,7 +43,7 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
     const form = editForm.current;
     if (!form) return;
     const data = new FormData(form);
-    const current = { ...readResumeForm(data), ...readInternshipForm(data) };
+    const current = { ...readResumeForm(data), ...readInternshipForm(data), interviewFeedback: String(data.get("interviewFeedback") ?? "") };
     const status = PIPELINE.find((value) => value === data.get("status")) ?? draft.status;
     setReading(true); setError("");
     try {
@@ -59,7 +62,8 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
     setBusy(true); setError("");
     try {
       await api(endpoint, json("PATCH", {
-        ...readResumeForm(form), ...readInternshipForm(form), status: form.get("status"), expectedUpdatedAt: candidate.updatedAt,
+        ...readResumeForm(form), ...readInternshipForm(form), interviewFeedback: form.get("interviewFeedback"),
+        status: form.get("status"), expectedUpdatedAt: candidate.updatedAt,
       }));
       setDialog(null);
       router.refresh();
@@ -133,6 +137,7 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
           </section>
         </div>
         <div className="detail-column">
+          <CandidateDecisions candidate={candidate} decisions={decisions} timeZone={timeZone} />
           <section className="panel detail-panel">
             <h2>Internship</h2>
             <dl className="detail-fields">
@@ -140,6 +145,7 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
               <Detail label="End date">{showDate(candidate.internshipEnd)}</Detail>
             </dl>
             <h3>Recruiter notes</h3><p className="preserve-lines">{candidate.recruiterNotes || "No notes saved."}</p>
+            <h3>Interview feedback</h3><p className="preserve-lines">{candidate.interviewFeedback || "No interview feedback saved."}</p>
           </section>
           <section className="panel detail-panel">
             <h2>Voice and typed notes</h2>
@@ -193,6 +199,8 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
           </>}
           <ResumeInputs value={draft} />
           <InternshipInputs value={draft} />
+          <label>Interview feedback<textarea name="interviewFeedback" rows={3} maxLength={6000}
+            defaultValue={draft.interviewFeedback} /></label>
           <label>Status<span className="select-wrap"><select defaultValue={draft.status} name="status">
             {PIPELINE.map((status) => <option key={status}>{status}</option>)}
           </select><ChevronDown size={16} aria-hidden /></span></label>
