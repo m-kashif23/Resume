@@ -50,6 +50,7 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
   const [ticket, setTicket] = useState<string | null>(null);
   const [noteId, setNoteId] = useState("");
   const [busy, setBusy] = useState("");
+  const [finishing, setFinishing] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -136,10 +137,12 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
 
   async function saveDecision(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!result) return;
+    if (!result || busy) return;
+    const returnToCandidates = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "candidates";
     const form = new FormData(event.currentTarget);
     const fields = { ...readResumeForm(form), ...readInternshipForm(form) };
     setError("");
+    setFinishing(returnToCandidates);
     setBusy("Saving decision…");
     try {
       const saved = await api<Candidate>("/api/voice", json("PUT", {
@@ -148,10 +151,11 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
       }));
       close();
       const detail = "/candidates/" + saved.id;
-      if (pathname !== detail) router.push(detail);
+      if (returnToCandidates) router.replace("/candidates");
+      else if (pathname !== detail) router.push(detail);
       router.refresh();
     } catch (failure) { setError((failure as Error).message); }
-    finally { setBusy(""); }
+    finally { setFinishing(false); setBusy(""); }
   }
 
   const fields = result?.fields;
@@ -171,7 +175,11 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
               <div className="dialog-actions">
                 <button type="button" className="button secondary" disabled={!!busy} onClick={close}>Cancel</button>
                 <button type="submit" form="decision-review-form" className={"button primary save-" + chosen.className} disabled={!!busy}>
-                  {busy ? <Spinner /> : <chosen.icon size={18} aria-hidden />}{busy || chosen.action}
+                  {busy && !finishing ? <Spinner /> : <chosen.icon size={18} aria-hidden />}{busy && !finishing ? busy : chosen.action}
+                </button>
+                <button type="submit" form="decision-review-form" value="candidates" className="button secondary" disabled={!!busy}
+                  title="Save the decision and return to Candidates">
+                  {finishing ? <Spinner /> : <Check size={18} aria-hidden />}{finishing ? busy : "Done"}
                 </button>
               </div>
             </>
@@ -197,11 +205,13 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
                   <div className={"recorder-panel " + (recorder.recording ? "is-recording" : "")}>
                     <Waveform live={recorder.recording ? recorder.levels : undefined} />
                     <span className="recorder-time">{timeLabel(recorder.recording ? recorder.time : audio?.durationMs ?? 0)}</span>
-                    <button className="capture-button" type="button" aria-label={recorder.recording ? "Stop recording" : "Start recording"}
+                    <button className="capture-button" type="button" aria-label={recorder.recording ? "Done" : "Start recording"}
                       disabled={!!busy} onClick={recorder.recording ? recorder.stop : startRecording}>
-                      {busy ? <Spinner /> : recorder.recording ? <Square size={24} fill="currentColor" aria-hidden /> : <Mic size={29} aria-hidden />}
+                      {busy ? <Spinner /> : recorder.recording ? (
+                        <><Square size={16} fill="currentColor" aria-hidden /><span>Done</span></>
+                      ) : <Mic size={29} aria-hidden />}
                     </button>
-                    <span className="record-caption" role="status">{busy || (recorder.recording ? "Recording · tap to stop" : "Tap to record · up to 2 minutes")}</span>
+                    <span className="record-caption" role="status">{busy || (recorder.recording ? "Recording" : "Tap to record · up to 2 minutes")}</span>
                   </div>
                   {audioUrl && !busy && <audio className="audio-player" controls src={audioUrl} />}
                   <div className="dialog-actions">

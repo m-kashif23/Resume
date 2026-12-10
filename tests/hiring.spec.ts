@@ -184,10 +184,10 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
   await page.screenshot({ path: "test-results/dashboard-desktop.png", fullPage: true });
   await page.getByRole("button", { name: "Record a note" }).click();
   await page.getByRole("button", { name: "Start recording" }).click();
-  const stop = page.getByRole("button", { name: "Stop recording" });
-  await expect(stop).toBeVisible();
+  const finishRecording = page.getByRole("dialog", { name: "Voice note" }).getByRole("button", { name: "Done", exact: true });
+  await expect(finishRecording).toBeVisible();
   await page.waitForTimeout(900);
-  await stop.click();
+  await finishRecording.click();
   const shortlist = page.getByRole("dialog", { name: "Review decision" });
   await expect(shortlist.getByLabel("Name", { exact: true })).toHaveValue("Nur Aisyah");
   await expect(shortlist.getByLabel("Email", { exact: true })).toHaveValue("nur@example.test");
@@ -442,7 +442,13 @@ test("signed-out application, private resume review and responsive shortlist lay
     });
     await recruiter.goto("/candidates/" + application.id);
 
+    let failDecisionSave = true;
     await recruiter.route("**/api/voice", async (route) => {
+      if (route.request().method() === "PUT" && failDecisionSave) {
+        failDecisionSave = false;
+        await route.fulfill({ status: 503, json: { error: "Could not save the voice note. Try again." } });
+        return;
+      }
       if (route.request().method() !== "POST") { await route.continue(); return; }
       const response = await route.fetch();
       const json = await response.json();
@@ -454,10 +460,10 @@ test("signed-out application, private resume review and responsive shortlist lay
     });
     await recruiter.getByRole("button", { name: "Record a note" }).click();
     await recruiter.getByRole("button", { name: "Start recording" }).click();
-    const stop = recruiter.getByRole("button", { name: "Stop recording" });
-    await expect(stop).toBeVisible();
+    const finishRecording = recruiter.getByRole("dialog", { name: "Voice note" }).getByRole("button", { name: "Done", exact: true });
+    await expect(finishRecording).toBeVisible();
     await recruiter.waitForTimeout(900);
-    await stop.click();
+    await finishRecording.click();
     const review = recruiter.getByRole("dialog", { name: "Review decision" });
     const fullName = review.getByLabel("Name", { exact: true });
     const email = review.getByLabel("Email", { exact: true });
@@ -486,6 +492,7 @@ test("signed-out application, private resume review and responsive shortlist lay
     expect(await scrollArea.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     const cancel = review.getByRole("button", { name: "Cancel", exact: true });
     const save = review.getByRole("button", { name: "Shortlist", exact: true });
+    const done = review.getByRole("button", { name: "Done", exact: true });
     await expect(cancel).toBeInViewport();
     await expect(save).toBeInViewport();
     await scrollArea.evaluate((element) => { element.scrollTop = element.querySelector<HTMLInputElement>('input[name="internshipStart"]')!.offsetTop; });
@@ -493,11 +500,22 @@ test("signed-out application, private resume review and responsive shortlist lay
     await expect(end).toBeInViewport();
     await expect(cancel).toBeInViewport();
     await expect(save).toBeInViewport();
+    await expect(done).toBeInViewport();
     await recruiter.screenshot({ path: "test-results/shortlist-mobile.png" });
-    await save.click();
-    await expect(recruiter.getByText("Shortlisted", { exact: true })).toBeVisible();
+
+    await done.click();
+    await expect(review.getByRole("alert")).toContainText("Could not save the voice note.");
+    await expect(recruiter).toHaveURL(new RegExp("/candidates/" + application.id + "$"));
+    await expect(start).toHaveValue(fields.internshipStart);
+    await expect(end).toHaveValue(fields.internshipEnd);
+    await done.click();
+    await expect(recruiter).toHaveURL(/\/candidates$/);
+    const applicationCard = recruiter.getByRole("link", { name: /Alex Example/ });
+    await expect(applicationCard).toContainText("Shortlisted");
     const updated = records(await snapshot(), "Candidates").find((row) => row.id === application.id);
     expect(updated).toMatchObject({ ...fields, ...fromResume, status: "Shortlisted", resumeFileId: application.resumeFileId });
+    await applicationCard.click();
+    await expect(recruiter.locator("audio")).toBeVisible();
 
     // Details filled in wrongly on a saved candidate can be checked against the resume and corrected in the editor.
     await recruiter.getByRole("button", { name: "Edit", exact: true }).click();
@@ -518,6 +536,9 @@ test("signed-out application, private resume review and responsive shortlist lay
     expect(records(await snapshot(), "Candidates").find((row) => row.id === application.id)).toMatchObject({
       email: fromResume.email, recruiterNotes: "Strong statistics background", status: "Shortlisted",
     });
+
+    await recruiter.getByRole("link", { name: "Done", exact: true }).click();
+    await expect(recruiter).toHaveURL(/\/candidates$/);
   } finally {
     await Promise.all([anonymous.close(), team.close()]);
   }

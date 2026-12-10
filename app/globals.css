@@ -601,10 +601,11 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--teal); }
 .is-recording .waveform { color: #e5372e; }
 .recorder-time { color: var(--ink); font-size: 2rem; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .capture-button {
-  width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%;
+  width: 72px; height: 72px; display: grid; place-content: center; place-items: center; gap: 3px; border-radius: 50%;
   color: #fff; background: #e5372e; border: 4px solid var(--panel-soft); box-shadow: 0 0 0 2px light-dark(#d2d2d7, #5a5a5f);
   transition: transform var(--fast) var(--ease), background-color var(--fast) linear;
 }
+.capture-button span { font-size: .8125rem; line-height: 1; font-weight: 600; }
 .capture-button:hover { background: #cc2c24; }
 .capture-button:active:not(:disabled) { transform: scale(.95); }
 .record-caption { color: var(--muted); font-size: .875rem; }

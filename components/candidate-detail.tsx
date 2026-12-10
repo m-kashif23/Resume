@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, AudioLines, ChevronDown, Download, ExternalLink, FileText, Mail, Mic, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, AudioLines, Check, ChevronDown, Download, ExternalLink, FileText, Mail, Mic, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, json } from "@/lib/browser-api";
 import { showDate } from "@/lib/dates";
 import { fillFromResume, type ResumeChange } from "@/lib/resume-corrections";
@@ -98,6 +98,7 @@ export function CandidateDetail({ candidate, notes, decisions, timeZone, admin }
           <button className="button primary" type="button" onClick={() => openVoice(candidateMatch(candidate))}>
             <Mic size={18} aria-hidden /> Record a note
           </button>
+          <Link href="/candidates" replace className="button secondary"><Check size={18} aria-hidden /> Done</Link>
         </div>
       </div>
       {isDraft && <div className="message info-message"><FileText size={19} aria-hidden /><div>{candidate.parseError ||
