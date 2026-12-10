@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { ArrowLeft, AudioLines, ChevronDown, Download, ExternalLink, FileText, Mail, Mic, Pencil, Trash2 } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, AudioLines, ChevronDown, Download, ExternalLink, FileText, Mail, Mic, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { api, json } from "@/lib/browser-api";
 import { showDate } from "@/lib/dates";
-import { candidateMatch, PIPELINE, type Candidate, type VoiceNote } from "@/lib/schemas/candidate";
+import { fillFromResume, type ResumeChange } from "@/lib/resume-corrections";
+import { candidateMatch, PIPELINE, type Candidate, type ResumeFields, type VoiceNote } from "@/lib/schemas/candidate";
 import { PDF } from "@/lib/schemas/uploads";
 import { InternshipInputs, readInternshipForm, readResumeForm, ResumeInputs } from "./candidate-form";
 import { Alert, Avatar, Dialog, Spinner, StatusPill } from "./ui";
@@ -23,12 +24,34 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
+  const editForm = useRef<HTMLFormElement>(null);
+  const [draft, setDraft] = useState(candidate);
+  const [formKey, setFormKey] = useState(0);
+  const [changes, setChanges] = useState<ResumeChange[] | null>(null);
+  const [reading, setReading] = useState(false);
   const endpoint = "/api/candidates/" + candidate.id;
   const reviewLink = "/upload?draft=" + candidate.id;
   const resumeUrl = endpoint + "/files/" + candidate.resumeFileId;
   const isDraft = candidate.status === "Needs review";
 
-  function openEditor(mode: "edit" | "delete") { setError(""); setDialog(mode); }
+  function openEditor(mode: "edit" | "delete") { setError(""); setDraft(candidate); setChanges(null); setDialog(mode); }
+
+  async function readFromResume() {
+    const form = editForm.current;
+    if (!form) return;
+    const data = new FormData(form);
+    const current = { ...readResumeForm(data), ...readInternshipForm(data) };
+    const status = PIPELINE.find((value) => value === data.get("status")) ?? draft.status;
+    setReading(true); setError("");
+    try {
+      const read = await api<ResumeFields>(endpoint + "/resume", json("POST"));
+      const corrected = fillFromResume(current, read);
+      setDraft({ ...draft, ...current, ...corrected.fields, status });
+      setChanges(corrected.changes);
+      setFormKey((key) => key + 1);
+    } catch (failure) { setError((failure as Error).message); }
+    finally { setReading(false); }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,12 +164,35 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
       </div>
 
       {dialog && <Dialog title={dialog === "edit" ? "Edit candidate" : "Delete candidate?"}
-        close={() => setDialog(null)} wide={dialog === "edit"} busy={busy}>
+        close={() => setDialog(null)} wide={dialog === "edit"} busy={busy || reading}>
         {error && <Alert>{error}</Alert>}
-        {dialog === "edit" ? <form className="form-stack" onSubmit={save}>
-          <ResumeInputs value={candidate} />
-          <InternshipInputs value={candidate} />
-          <label>Status<span className="select-wrap"><select defaultValue={candidate.status} name="status">
+        {dialog === "edit" ? <form ref={editForm} key={formKey} className="form-stack" onSubmit={save}>
+          {candidate.resumeFileId && <>
+            <div className="resume-tools">
+              <span className="resume-tools-file"><FileText size={18} aria-hidden /><span>{candidate.resumeName || "Resume"}</span></span>
+              <div className="resume-tools-actions">
+                <a className="button tertiary" href={resumeUrl + (candidate.resumeMime === PDF ? "" : "?download=1")} target="_blank" rel="noreferrer">
+                  <ExternalLink size={16} aria-hidden /> Open resume
+                </a>
+                <button type="button" className="button secondary" onClick={readFromResume} disabled={busy || reading}>
+                  {reading ? <Spinner /> : <RefreshCw size={16} aria-hidden />}{reading ? "Reading…" : "Read resume"}
+                </button>
+              </div>
+            </div>
+            {changes ? (
+              <div className="message info-message" role="status">
+                <RefreshCw size={18} aria-hidden />
+                <div>{changes.length ? <><strong>Updated from the resume:</strong> {changes.map(({ label, previous }) =>
+                  label.toLowerCase() + (previous ? " (was “" + previous + "”)" : "")).join(", ")}. Save changes to keep them.</>
+                  : "The details already match the resume."}</div>
+              </div>
+            ) : (
+              <p className="help-text">Details filled in wrongly? Read resume corrects the name, email, phone, education, skills and summary from the resume. Nothing is saved until you save changes.</p>
+            )}
+          </>}
+          <ResumeInputs value={draft} />
+          <InternshipInputs value={draft} />
+          <label>Status<span className="select-wrap"><select defaultValue={draft.status} name="status">
             {PIPELINE.map((status) => <option key={status}>{status}</option>)}
           </select><ChevronDown size={16} aria-hidden /></span></label>
           <div className="dialog-actions">

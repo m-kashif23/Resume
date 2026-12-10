@@ -6,6 +6,7 @@ import { candidateRows, clearCandidate, ensureWorkspace, noteRows, writeCandidat
 import { completedUpload, openTicket } from "./google/uploads";
 import { matchCandidates, normalized } from "./matching";
 import { parseResume } from "./openai/resume";
+import { contactFromResume } from "./resume-corrections";
 import { extractVoice, transcribeVoice } from "./openai/voice";
 import {
   candidateMatch, emptyCandidate, type Candidate, type VoiceNote,
@@ -93,10 +94,18 @@ export async function registerApplication(payload: ResumeUpload, file: drive_v3.
   }
 }
 
-/** The value read from the resume, unless the resume has none or it only differs from the typed value in formatting. */
-function fromResume(typed: string, read: string, same: (typed: string, read: string) => boolean) {
-  if (!read) return typed;
-  return typed && same(typed, read) ? typed : read;
+/** Reads a candidate's stored resume again without saving, so a recruiter can correct details that were filled in wrongly. */
+export async function resumeDetails(id: string) {
+  const { value: candidate } = await candidateRow(id);
+  if (!candidate.resumeFileId) throw new AppError(404, "This candidate has no resume to read.");
+  if (parsing.has(id) || parsing.size >= 3) throw new AppError(429, "Resume reading is busy. Retry in a moment.");
+  parsing.add(id);
+  try {
+    const file = await streamDriveFile(candidate.resumeFileId);
+    return await parseResume(Buffer.from(await file.arrayBuffer()), candidate.resumeMime, candidate.resumeName);
+  } finally {
+    parsing.delete(id);
+  }
 }
 
 export async function readResume(id: string) {
@@ -112,12 +121,9 @@ export async function readResume(id: string) {
       const fields = await parseResume(Buffer.from(await file.arrayBuffer()), candidate.resumeMime, candidate.resumeName);
       // Applicants sometimes mistype their contact details on the form, so the name, email and phone found in
       // the resume replace them. The applied-for position stays as submitted.
-      const submitted = candidate.applicationSubmittedAt ? {
-        candidateName: fromResume(candidate.candidateName, fields.candidateName, (a, b) => normalized(a) === normalized(b)),
-        email: fromResume(candidate.email, fields.email, (a, b) => a.toLowerCase() === b.toLowerCase()),
-        phone: fromResume(candidate.phone, fields.phone, (a, b) => a.replace(/\D/g, "") === b.replace(/\D/g, "")),
-        positionApplying: candidate.positionApplying,
-      } : {};
+      const submitted = candidate.applicationSubmittedAt
+        ? { ...contactFromResume(candidate, fields), positionApplying: candidate.positionApplying }
+        : {};
       updated = { ...candidate, ...fields, ...submitted, parseState: "Parsed", parseError: "", updatedAt: new Date().toISOString() };
     } catch (error) {
       updated = {

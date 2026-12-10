@@ -457,6 +457,14 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--teal); }
 .review-source { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-sm); color: var(--muted); background: var(--panel-soft); font-size: .9375rem; }
 .review-source span { min-width: 0; overflow-wrap: anywhere; }
 .review-source a { margin-left: auto; display: grid; align-items: center; min-height: 44px; white-space: nowrap; color: var(--accent); }
+.resume-tools {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
+  padding: 8px 8px 8px 14px; border-radius: var(--r-md); background: var(--panel-soft);
+}
+.resume-tools-file { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font-size: .9375rem; overflow-wrap: anywhere; }
+.resume-tools-file svg { color: var(--accent); }
+.resume-tools-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.resume-tools-actions .button { min-height: 40px; padding-inline: 14px; }
 
 /* ------------------------------------------------------------------ candidate detail */
 .back-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -10px 0 12px; color: var(--accent); font-size: .9375rem; }

@@ -441,6 +441,26 @@ test("signed-out application, private resume review and responsive shortlist lay
     await expect(recruiter.getByText("Shortlisted", { exact: true })).toBeVisible();
     const updated = records(await snapshot(), "Candidates").find((row) => row.id === application.id);
     expect(updated).toMatchObject({ ...fields, ...fromResume, status: "Shortlisted", resumeFileId: application.resumeFileId });
+
+    // Details filled in wrongly on a saved candidate can be checked against the resume and corrected in the editor.
+    await recruiter.getByRole("button", { name: "Edit", exact: true }).click();
+    const editor = recruiter.getByRole("dialog", { name: "Edit candidate" });
+    await editor.getByLabel("Email", { exact: true }).fill("alex@wrong.test");
+    await editor.getByRole("button", { name: "Save changes" }).click();
+    await expect(recruiter.getByText("alex@wrong.test", { exact: true })).toBeVisible();
+    await recruiter.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(editor.getByRole("link", { name: "Open resume" })).toHaveAttribute("href", documentLink + "?download=1");
+    await editor.getByLabel(/^Recruiter notes/).fill("Strong statistics background");
+    await editor.getByRole("button", { name: "Read resume" }).click();
+    await expect(editor.getByLabel("Email", { exact: true })).toHaveValue(fromResume.email);
+    await expect(editor.getByRole("status")).toContainText("email (was “alex@wrong.test”)");
+    await expect(editor.getByLabel(/^Recruiter notes/)).toHaveValue("Strong statistics background");
+    await expect(editor.getByLabel("Status")).toHaveValue("Shortlisted");
+    await editor.getByRole("button", { name: "Save changes" }).click();
+    await expect(recruiter.getByText(fromResume.email, { exact: true })).toBeVisible();
+    expect(records(await snapshot(), "Candidates").find((row) => row.id === application.id)).toMatchObject({
+      email: fromResume.email, recruiterNotes: "Strong statistics background", status: "Shortlisted",
+    });
   } finally {
     await Promise.all([anonymous.close(), team.close()]);
   }
