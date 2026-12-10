@@ -449,32 +449,9 @@ summary::-webkit-details-marker { display: none; }
 .empty-state p { margin: 8px auto 18px; max-width: 26rem; color: var(--muted); font-size: 1rem; }
 .show-more { display: flex; margin: 20px auto 0; }
 
-/* ------------------------------------------------------------------ upload and review */
-.upload-zone {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-  min-height: 300px; padding: 28px; border: 1.5px dashed var(--hairline); box-shadow: none;
-  transition: background-color var(--fast) linear, border-color var(--fast) linear;
-}
-.upload-zone.dragging { background: var(--accent-wash); border-color: var(--accent); }
-.upload-zone > .square-icon { width: 64px; height: 64px; border-radius: 50%; }
-.upload-zone h2 { margin-top: 16px; font-size: 1.75rem; letter-spacing: -.03em; }
-.upload-zone p { margin: 8px 0 20px; color: var(--muted); font-size: 1rem; }
-.upload-zone .heading-actions { justify-content: center; }
-.choose-photos { display: none; }
-.upload-zone + .message { margin-top: 14px; }
-.upload-queue { margin-top: 36px; }
-.upload-list, .match-list, .note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.upload-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 16px; }
-.upload-card-info > strong { display: block; overflow-wrap: anywhere; }
-.upload-card-info > p { margin-top: 5px; color: var(--muted); font-size: .875rem; }
-.file-phase { display: flex; align-items: center; gap: 5px; color: var(--accent); font-size: .875rem; }
-.phase-failed { color: var(--danger); }
-.phase-review, .phase-saved { color: var(--good); }
-.upload-card-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+/* ------------------------------------------------------------------ resume review */
+.match-list, .note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 progress { width: min(100%, 240px); height: 6px; accent-color: var(--teal); }
-.review-source { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-sm); color: var(--muted); background: var(--panel-soft); font-size: .9375rem; }
-.review-source span { min-width: 0; overflow-wrap: anywhere; }
-.review-source a { margin-left: auto; display: grid; align-items: center; min-height: 44px; white-space: nowrap; color: var(--accent); }
 .resume-tools {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
   padding: 8px 8px 8px 14px; border-radius: var(--r-md); background: var(--panel-soft);
@@ -663,8 +640,6 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--teal); }
   .detail-panel { padding: 20px; }
   .detail-identity { gap: 12px; }
   .detail-identity .avatar { width: 56px; height: 56px; font-size: 1.0625rem; }
-  .upload-zone { min-height: 240px; padding: 20px 12px; }
-  .choose-photos { display: inline-flex; }
   .sheet, .sheet-wide { width: 100%; max-width: none; margin: auto 0 0; max-height: 94dvh; border-radius: 26px 26px 0 0; }
   .sheet-content { padding: 8px 18px max(18px, env(safe-area-inset-bottom)); }
   .sheet-handle { display: block; width: 38px; height: 5px; margin: 2px auto -6px; border-radius: 9px; background: var(--hairline); }
@@ -682,8 +657,6 @@ progress { width: min(100%, 240px); height: 6px; accent-color: var(--teal); }
   .form-stack .decision-option { flex-direction: column; gap: 2px; min-height: 58px; border-radius: var(--r-md); }
   .candidate-grid { grid-template-columns: minmax(0, 1fr); }
   .candidate-card { min-height: 0; }
-  .upload-card { grid-template-columns: auto minmax(0, 1fr); }
-  .upload-card-actions { grid-column: 1 / -1; }
   .dialog-actions { justify-content: flex-start; }
   .site-footer-inner { flex-direction: column; gap: 4px; }
 }

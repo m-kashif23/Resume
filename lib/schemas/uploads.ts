@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { idSchema } from "./candidate";
 
-export const MAX_FILES = 20;
 export const MAX_FILE_SIZE = 10 * 1024 * 1024;
 export const CHUNK_SIZE = 2 * 1024 * 1024;
 export const RECORDING_LIMIT = 120_000;
@@ -18,16 +17,16 @@ export const resumeUploadSchema = z.object({
 });
 export type ResumeUpload = z.infer<typeof resumeUploadSchema>;
 
-export const uploadSchema = z.discriminatedUnion("kind", [
-  resumeUploadSchema,
-  z.object({
-    id: idSchema,
-    kind: z.literal("voice"),
-    size: z.number().int().positive().max(MAX_FILE_SIZE),
-    durationMs: z.number().int().nonnegative().max(RECORDING_LIMIT),
-    mime: z.enum(["audio/webm", "audio/mp4"]),
-  }),
-]);
+/** Recruiters upload voice recordings; resumes arrive only through the public application form. */
+export const voiceUploadSchema = z.object({
+  id: idSchema,
+  kind: z.literal("voice"),
+  size: z.number().int().positive().max(MAX_FILE_SIZE),
+  durationMs: z.number().int().nonnegative().max(RECORDING_LIMIT),
+  mime: z.enum(["audio/webm", "audio/mp4"]),
+});
+
+export const uploadSchema = z.discriminatedUnion("kind", [resumeUploadSchema, voiceUploadSchema]);
 export type UploadRequest = z.infer<typeof uploadSchema>;
 
 export function resumeMime(name: string, type: string) {

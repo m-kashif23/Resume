@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { encode } from "next-auth/jwt";
 import { PDFDocument, StandardFonts } from "pdf-lib";
@@ -43,6 +43,28 @@ async function docx(text: string) {
   zip.file("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:body><w:p><w:r><w:t>' + text + '</w:t></w:r></w:p></w:body></w:document>');
   return zip.generateAsync({ type: "nodebuffer" });
+}
+
+type Applicant = {
+  details: { candidateName: string; email: string; positionApplying: string; internshipStart: string; internshipEnd: string };
+  file: { name: string; mimeType: string; buffer: Buffer };
+};
+
+/** Submits an application through the public form, as an applicant without a session would. */
+async function applyFor(browser: Browser, { details, file }: Applicant) {
+  const applicant = await browser.newContext({ baseURL: fixtureUrl });
+  try {
+    const page = await applicant.newPage();
+    await page.goto("/apply");
+    await page.getByLabel("Full name").fill(details.candidateName);
+    await page.getByLabel("Email address").fill(details.email);
+    await page.getByLabel("Position applied for").fill(details.positionApplying);
+    await page.getByLabel("Internship start date").fill(details.internshipStart);
+    await page.getByLabel("Internship end date").fill(details.internshipEnd);
+    await page.getByLabel("Resume", { exact: true }).setInputFiles(file);
+    await page.getByRole("button", { name: "Submit resume" }).click();
+    await expect(page.getByRole("heading", { name: "Your application has been submitted successfully" })).toBeVisible();
+  } finally { await applicant.close(); }
 }
 
 type FakeFile = { id: string; name: string; parents: string[]; magic?: string; size?: string; trashed: boolean };
@@ -90,34 +112,52 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
   await expect(mainNavigation.getByRole("link")).toHaveText(["Home", "Candidates"]);
   await expect(page.getByRole("link", { name: "Upload", exact: true })).toHaveCount(0);
   await page.goto("/upload");
-  await expect(page.getByRole("heading", { name: "Upload resumes" })).toBeVisible();
+  await expect(page).toHaveURL(fixtureUrl + "/candidates");
 
-  const names = ["Nur Aisyah.pdf", "Wei Lin Tan.docx", "Arjun Raman scan.pdf"];
-  await page.getByLabel("Resume files").setInputFiles([
-    { name: names[0], mimeType: "application/pdf",
-      buffer: await pdf("Nur Aisyah | nur@example.test | +60 12 000 0101 | University of Malaya | Analytics Intern | Python", true) },
-    { name: names[1], mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      buffer: await docx("Wei Lin Tan, wei@example.test, Product Design, Figma and Research at Universiti Sains Malaysia") },
-    { name: names[2], mimeType: "application/pdf", buffer: await pdf("") },
-  ]);
-  const cards = names.map((name) => page.getByRole("listitem").filter({ hasText: name }));
-  await expect(cards[0].getByText("Done · ready for review")).toBeVisible();
-  await expect(cards[1].getByText("Done · ready for review")).toBeVisible();
-  await expect(cards[2].getByText("Failed", { exact: true })).toBeVisible();
-  expect(records(await snapshot(), "Candidates").find((row) => row.resumeName === names[2])?.status).toBe("Needs review");
-  await cards[2].getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(cards[2].getByText("Done · ready for review")).toBeVisible();
-  for (const [index, card] of cards.entries()) {
-    await card.getByRole("button", { name: "Review", exact: true }).click();
+  // Resumes arrive only through the public application form; recruiters review each one on its candidate page.
+  const dates = { internshipStart: "2027-01-04", internshipEnd: "2027-06-30" };
+  const applicants: Applicant[] = [
+    { details: { candidateName: "Nur Aisyah", email: "nur@example.test", positionApplying: "Analytics Intern", ...dates },
+      file: { name: "Nur Aisyah.pdf", mimeType: "application/pdf",
+        buffer: await pdf("Nur Aisyah | nur@example.test | +60 12 000 0101 | University of Malaya | Analytics Intern | Python", true) } },
+    { details: { candidateName: "Wei Lin Tan", email: "wei@example.test", positionApplying: "Product Design Intern", ...dates },
+      file: { name: "Wei Lin Tan.docx", mimeType: DOCX,
+        buffer: await docx("Wei Lin Tan, wei@example.test, Product Design, Figma and Research at Universiti Sains Malaysia") } },
+    { details: { candidateName: "Arjun Raman", email: "arjun@example.test", positionApplying: "Software Intern", ...dates },
+      file: { name: "Arjun Raman scan.pdf", mimeType: "application/pdf", buffer: await pdf("") } },
+  ];
+  const names = applicants.map(({ file }) => file.name);
+  for (const applicant of applicants) await applyFor(browser, applicant);
+  const intake = records(await snapshot(), "Candidates");
+  expect(intake.map((row) => row.status)).toEqual(["Needs review", "Needs review", "Needs review"]);
+  for (const [index, { details, file }] of applicants.entries()) {
+    const id = intake.find((row) => row.resumeName === file.name)!.id;
+    await page.goto("/candidates/" + id);
+    await page.getByRole("button", { name: "Review resume", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Review resume" });
-    await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(["Nur Aisyah", "Wei Lin Tan", "Arjun Raman"][index]);
-    if (index === 1) await dialog.getByLabel("University").fill("Universiti Sains Malaysia");
+    await expect(dialog.getByRole("link", { name: "Open resume" })).toHaveAttribute("href",
+      "/api/candidates/" + id + "/files/" + intake.find((row) => row.id === id)!.resumeFileId + (file.mimeType === DOCX ? "?download=1" : ""));
+    await dialog.getByRole("button", { name: "Read resume" }).click();
+    if (index === 2) {
+      // The fixture fails the first read of a scanned PDF, so the recruiter reads it again.
+      await expect(dialog.locator(".help-text").filter({ hasText: /manually/ })).toBeVisible();
+      expect(records(await snapshot(), "Candidates").find((row) => row.id === id)).toMatchObject({ status: "Needs review", parseState: "Failed" });
+      await dialog.getByRole("button", { name: "Read resume" }).click();
+    }
+    // Once read, the button goes away (it shows "Reading…" while the server works).
+    await expect(dialog.getByRole("button", { name: /^(Read resume|Reading…)$/ })).toHaveCount(0);
+    expect(records(await snapshot(), "Candidates").find((row) => row.id === id)?.parseState).toBe("Parsed");
+    await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(details.candidateName);
+    await expect(dialog.getByLabel("Email", { exact: true })).toHaveValue(details.email);
+    if (index === 1) await dialog.getByLabel("University").fill("USM Penang");
     await dialog.getByRole("button", { name: "Save candidate" }).click();
-    await expect(card.getByRole("link", { name: "View candidate" })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
   }
 
   const before = await snapshot();
-  expect(records(before, "Candidates")).toHaveLength(3);
+  expect(records(before, "Candidates").map((row) => row.status)).toEqual(["New", "New", "New"]);
+  expect(records(before, "Candidates").find((row) => row.candidateName === "Wei Lin Tan")?.university).toBe("USM Penang");
   expect(before.operations.some((operation) => operation.vision && operation.model === "gpt-4o")).toBeTruthy();
   expect(before.parallelParses).toBeLessThanOrEqual(3);
   const largeFile = before.files.find((file) => file.name === names[0])!;
@@ -222,6 +262,7 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
     await mobile.getByLabel("Your note").fill("New person is available to interview.");
     await mobile.getByRole("button", { name: "Read note" }).click();
     await expect(mobile.getByText("No match for New person.")).toBeVisible();
+    await expect(mobile.getByRole("button", { name: "Attach a resume" })).toHaveCount(0);
     await mobile.getByRole("button", { name: "Create candidate", exact: true }).click();
     await expect(mobile.getByLabel("Name", { exact: true })).toHaveValue("New person");
     await mobile.getByRole("button", { name: "Shortlist", exact: true }).click();
@@ -229,17 +270,16 @@ test("three resumes, a recorded shortlist, Drive and Sheets, exports and role ch
     await mobile.screenshot({ path: "test-results/candidate-mobile.png", fullPage: true });
   } finally { await team.close(); }
 
-  await page.goto("/upload");
-  await page.getByLabel("Resume files").setInputFiles({
-    name: "Nur revised.pdf", mimeType: "application/pdf",
-    buffer: await pdf("Nur Aisyah | nur@example.test | University of Malaya | Analytics Intern | Python"),
-  });
-  const duplicateCard = page.getByRole("listitem").filter({ hasText: "Nur revised.pdf" });
-  await duplicateCard.getByRole("button", { name: "Review", exact: true }).click();
-  await page.getByRole("button", { name: "Save candidate" }).click();
+  // Nur applies again; saving the review offers to update the existing candidate instead of adding a duplicate.
+  await applyFor(browser, { details: applicants[0].details, file: { name: "Nur revised.pdf", mimeType: "application/pdf",
+    buffer: await pdf("Nur Aisyah | nur@example.test | University of Malaya | Analytics Intern | Python") } });
+  const revised = records(await snapshot(), "Candidates").find((row) => row.resumeName === "Nur revised.pdf")!;
+  await page.goto("/candidates/" + revised.id);
+  await page.getByRole("button", { name: "Review resume", exact: true }).click();
+  await page.getByRole("dialog", { name: "Review resume" }).getByRole("button", { name: "Save candidate" }).click();
   await expect(page.getByRole("dialog", { name: "Duplicate candidate" })).toBeVisible();
   await page.getByRole("button", { name: "Update existing" }).click();
-  await duplicateCard.getByRole("link", { name: "View candidate" }).click();
+  await expect(page).toHaveURL(fixtureUrl + "/candidates/" + saved.id);
   await expect(page.getByText("Contacted", { exact: true })).toBeVisible();
   expect(records(await snapshot(), "Candidates").filter((row) => row.email === "nur@example.test")).toHaveLength(1);
   await page.getByRole("button", { name: "Delete candidate", exact: true }).click();
@@ -361,12 +401,12 @@ test("signed-out application, private resume review and responsive shortlist lay
     await expect(recruiter.getByText("15 Mar 2027", { exact: true })).toBeVisible();
     await expect(recruiter.getByText("31 Aug 2027", { exact: true })).toBeVisible();
     await expect(recruiter.getByText(name, { exact: true })).toBeVisible();
-    await expect(recruiter.getByRole("link", { name: "Review resume", exact: true })).toBeVisible();
+    await expect(recruiter.getByRole("button", { name: "Review resume", exact: true })).toBeVisible();
     const download = await team.request.get(documentLink + "?download=1");
     expect(download.status()).toBe(200);
     expect(await download.body()).toEqual(resumeFile);
 
-    await recruiter.getByRole("link", { name: "Review resume", exact: true }).click();
+    await recruiter.getByRole("button", { name: "Review resume", exact: true }).click();
     const reading = recruiter.getByRole("dialog", { name: "Review resume" });
     await expect(reading.getByLabel("Email", { exact: true })).toHaveValue(fields.email);
     await expect(reading.getByText(/replaces a mistyped name, email or phone number/)).toBeVisible();

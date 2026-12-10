@@ -10,6 +10,7 @@ import { fillFromResume, type ResumeChange } from "@/lib/resume-corrections";
 import { candidateMatch, PIPELINE, type Candidate, type ResumeFields, type VoiceNote } from "@/lib/schemas/candidate";
 import { PDF } from "@/lib/schemas/uploads";
 import { InternshipInputs, readInternshipForm, readResumeForm, ResumeInputs } from "./candidate-form";
+import { ResumeReview } from "./resume-review";
 import { Alert, Avatar, Dialog, Spinner, StatusPill } from "./ui";
 import { useVoice } from "./voice-workspace";
 
@@ -20,7 +21,7 @@ function Detail({ label, children }: { label: string; children?: React.ReactNode
 export function CandidateDetail({ candidate, notes, admin }: { candidate: Candidate; notes: VoiceNote[]; admin: boolean }) {
   const router = useRouter();
   const { openVoice } = useVoice();
-  const [dialog, setDialog] = useState<"edit" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | "review" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
@@ -30,7 +31,6 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
   const [changes, setChanges] = useState<ResumeChange[] | null>(null);
   const [reading, setReading] = useState(false);
   const endpoint = "/api/candidates/" + candidate.id;
-  const reviewLink = "/upload?draft=" + candidate.id;
   const resumeUrl = endpoint + "/files/" + candidate.resumeFileId;
   const isDraft = candidate.status === "Needs review";
 
@@ -89,7 +89,7 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
           </div>
         </div>
         <div className="heading-actions">
-          {isDraft ? <Link className="button secondary" href={reviewLink}><FileText size={18} aria-hidden /> Review resume</Link>
+          {isDraft ? <button className="button secondary" type="button" onClick={() => setDialog("review")}><FileText size={18} aria-hidden /> Review resume</button>
             : <button className="button secondary" type="button" onClick={() => openEditor("edit")}><Pencil size={17} aria-hidden /> Edit</button>}
           <button className="button primary" type="button" onClick={() => openVoice(candidateMatch(candidate))}>
             <Mic size={18} aria-hidden /> Record a note
@@ -163,7 +163,8 @@ export function CandidateDetail({ candidate, notes, admin }: { candidate: Candid
         {admin && <button type="button" className="button danger-quiet" onClick={() => openEditor("delete")}><Trash2 size={17} aria-hidden /> Delete candidate</button>}
       </div>
 
-      {dialog && <Dialog title={dialog === "edit" ? "Edit candidate" : "Delete candidate?"}
+      {dialog === "review" && <ResumeReview candidate={candidate} close={() => setDialog(null)} />}
+      {(dialog === "edit" || dialog === "delete") && <Dialog title={dialog === "edit" ? "Edit candidate" : "Delete candidate?"}
         close={() => setDialog(null)} wide={dialog === "edit"} busy={busy || reading}>
         {error && <Alert>{error}</Alert>}
         {dialog === "edit" ? <form ref={editForm} key={formKey} className="form-stack" onSubmit={save}>

@@ -2,11 +2,11 @@
 
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AudioLines, Check, FileUp, Keyboard, Mic, Pause, Plus, Square, X } from "lucide-react";
+import { AudioLines, Check, Keyboard, Mic, Pause, Plus, Square, X } from "lucide-react";
 import { api, json, uploadMedia } from "@/lib/browser-api";
 import { endFromDuration } from "@/lib/dates";
 import type { VoiceFields } from "@/lib/openai/voice";
-import { candidateMatch, type Candidate, type CandidateMatch, type Decision } from "@/lib/schemas/candidate";
+import type { Candidate, CandidateMatch, Decision } from "@/lib/schemas/candidate";
 import { MAX_FILE_SIZE } from "@/lib/schemas/uploads";
 import { InternshipInputs, readInternshipForm, readResumeForm, ResumeInputs } from "./candidate-form";
 import { useRecorder, type Recording } from "./use-recorder";
@@ -14,10 +14,7 @@ import { Alert, Avatar, Dialog, Spinner } from "./ui";
 import { Waveform } from "./waveform";
 
 type VoiceResult = { transcript: string; fields: VoiceFields; selected: CandidateMatch | null; choices: CandidateMatch[] };
-type VoiceContextValue = {
-  openVoice: (candidate?: CandidateMatch) => void;
-  resumeSaved: (candidate: Candidate) => boolean;
-};
+type VoiceContextValue = { openVoice: (candidate?: CandidateMatch) => void };
 const VoiceContext = createContext<VoiceContextValue | null>(null);
 export function useVoice() {
   const context = useContext(VoiceContext);
@@ -45,7 +42,6 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
   const [result, setResult] = useState<VoiceResult | null>(null);
   const [decision, setDecision] = useState<Decision>("Shortlisted");
   const [picking, setPicking] = useState(false);
-  const [awaitingResume, setAwaitingResume] = useState(false);
   const [typedMode, setTypedMode] = useState(false);
   const [typed, setTyped] = useState("");
   const [audio, setAudio] = useState<Recording | null>(null);
@@ -98,7 +94,6 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
     setResult(null);
     setDecision("Shortlisted");
     setPicking(false);
-    setAwaitingResume(false);
     setTypedMode(false);
     setTyped("");
     setTicket(null);
@@ -115,15 +110,6 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
     setAudio(null);
     setTicket(null);
     setError("");
-  }
-
-  function resumeSaved(saved: Candidate) {
-    if (!awaitingResume || !result) return false;
-    setCandidate(candidateMatch(saved));
-    setPicking(false);
-    setAwaitingResume(false);
-    setOpen(true);
-    return true;
   }
 
   async function startRecording() {
@@ -167,12 +153,6 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
     finally { setBusy(""); }
   }
 
-  function attachResume() {
-    setAwaitingResume(true);
-    setOpen(false);
-    router.push("/upload");
-  }
-
   const fields = result?.fields;
   const draftStart = fields?.internshipStart || candidate?.internshipStart || "";
   const extractedEnd = fields?.internshipEnd || (result && endFromDuration(draftStart, result.transcript));
@@ -180,7 +160,7 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
   const chosen = decisionOptions.find((option) => option.value === decision) ?? decisionOptions[0];
 
   return (
-    <VoiceContext.Provider value={{ openVoice, resumeSaved }}>
+    <VoiceContext.Provider value={{ openVoice }}>
       {children}
       {open && (
         <Dialog title={title} close={close} busy={Boolean(busy)} wide={Boolean(result)}
@@ -248,7 +228,6 @@ export function VoiceWorkspace({ children }: { children: ReactNode }) {
                 ))}
               </ul>}
               <div className="dialog-actions">
-                <button type="button" className="button secondary" onClick={attachResume}><FileUp size={17} aria-hidden /> Attach a resume</button>
                 <button type="button" className="button primary" onClick={() => { setCandidate(null); setPicking(false); }}>
                   <Plus size={17} aria-hidden /> Create candidate
                 </button>

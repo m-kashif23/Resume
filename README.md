@@ -2,7 +2,7 @@
 
 Rizurf Hiring is an internship recruitment workspace. Applicants submit PDF or Word resumes at **/apply**; recruiters review the extracted details and record a decision by voice or typed note. Saying **shortlist**, **hold** (or keep in view) or **reject** pre-selects that decision, and the recruiter confirms the form before it changes the candidate’s status to Shortlisted, On hold or Rejected.
 
-The workspace navigation has **Home** and **Candidates**. The upload page (`/upload`) is no longer in the navigation; it opens when a recruiter reviews an application or attaches a resume from a voice note, and can still be visited directly to add resumes in bulk.
+The workspace navigation has **Home** and **Candidates**. Resumes arrive only through the application form; there is no recruiter upload page (`/upload` redirects to Candidates). A new application shows as **Needs review**: open it, choose **Review resume**, use **Read resume** to fill and correct the details from the file, and save it to add the candidate to the pipeline.
 
 ## Run locally
 
@@ -51,7 +51,7 @@ Recruiters only grant Google sign-in access for their identity. The admin author
 3. Add the variables from [.env.example](.env.example) to Vercel’s project settings. Set NEXTAUTH_URL to the deployed origin, use the same Google OAuth client that issued the admin refresh token, and include the allowlist. Use a fresh, stable NEXTAUTH_SECRET for production.
 4. Deploy. Run the seed from a trusted machine against the same admin account, or let the workspace initialize when the first approved user opens it. Sign in as a team member as well as the admin to confirm both access levels.
 
-The browser sends at most 2 MiB per upload request. The server forwards each chunk to an admin Drive resumable session, so 10 MB resumes fit within Vercel’s per-request limit. The browser processes at most three resumes from a batch at once. [Vercel payload limit](https://vercel.com/kb/guide/how-to-bypass-vercel-body-size-limit-serverless-functions) · [Google Drive resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads#perform-a-resumable-upload)
+The browser sends at most 2 MiB per upload request. The server forwards each chunk to an admin Drive resumable session, so 10 MB resumes fit within Vercel’s per-request limit. The server reads at most three resumes at once. [Vercel payload limit](https://vercel.com/kb/guide/how-to-bypass-vercel-body-size-limit-serverless-functions) · [Google Drive resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads#perform-a-resumable-upload)
 
 ## Where files and records go
 
@@ -86,4 +86,4 @@ npm test
 
 The suite uses installed Google Chrome. To use another Playwright-supported Chromium channel, set RIZURF_TEST_BROWSER. Test data comes from the test suite and runs independently of external accounts.
 
-Once the live environment is connected, upload three non-sensitive sample resumes that include Nur Aisyah. Review and save them. Record “Shortlist Nur Aisyah, Data Science intern, starting 12 January 2027 for six months, strong Python and Power BI.” Verify that the form keeps the resume email and summary, fills the spoken position and notes, and resolves the dates to **2027-01-12** and **2027-07-11**. Save the shortlist, then open the admin Drive folder and inspect the candidate row and recording. Repeat microphone playback on iOS Safari and Android Chrome.
+Once the live environment is connected, submit three non-sensitive sample applications at **/apply**, one of them for Nur Aisyah. Review and save each one from its candidate page. Record “Shortlist Nur Aisyah, Data Science intern, starting 12 January 2027 for six months, strong Python and Power BI.” Verify that the form keeps the resume email and summary, fills the spoken position and notes, and resolves the dates to **2027-01-12** and **2027-07-11**. Save the shortlist, then open the admin Drive folder and inspect the candidate row and recording. Repeat microphone playback on iOS Safari and Android Chrome.

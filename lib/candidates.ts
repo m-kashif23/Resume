@@ -42,29 +42,6 @@ export async function candidateDetails(id: string) {
   return { candidate: entry.value, notes: notes.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
 }
 
-function fallbackName(filename: string) {
-  return filename.replace(/\.(pdf|docx)$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 160) || "Untitled resume";
-}
-
-export async function registerResume(payload: ResumeUpload, file: drive_v3.Schema$File, email: string) {
-  const existing = (await candidateRows()).find(({ value }) => value.id === payload.id);
-  if (existing) {
-    if (existing.value.uploadedBy !== email) throw new AppError(409, "This resume upload already exists.");
-    return existing.value;
-  }
-  if (!file.id) throw new AppError(503, "Drive did not return the resume ID.");
-  await writeCandidate({
-    ...emptyCandidate(payload.id, email),
-    candidateName: fallbackName(payload.name),
-    status: "Needs review",
-    parseState: "Pending",
-    resumeFileId: file.id,
-    resumeLink: driveLink(file.id),
-    resumeName: payload.name,
-    resumeMime: payload.mime,
-  });
-}
-
 export async function registerApplication(payload: ResumeUpload, file: drive_v3.Schema$File, fields: ApplicationFields) {
   if (!file.id) throw new AppError(503, "Drive did not return the resume ID.");
   const fileId = file.id;
