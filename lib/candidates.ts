@@ -93,6 +93,12 @@ export async function registerApplication(payload: ResumeUpload, file: drive_v3.
   }
 }
 
+/** The value read from the resume, unless the resume has none or it only differs from the typed value in formatting. */
+function fromResume(typed: string, read: string, same: (typed: string, read: string) => boolean) {
+  if (!read) return typed;
+  return typed && same(typed, read) ? typed : read;
+}
+
 export async function readResume(id: string) {
   const entry = await candidateRow(id);
   const candidate = entry.value;
@@ -104,9 +110,14 @@ export async function readResume(id: string) {
     try {
       const file = await streamDriveFile(candidate.resumeFileId);
       const fields = await parseResume(Buffer.from(await file.arrayBuffer()), candidate.resumeMime, candidate.resumeName);
-      const submitted = candidate.applicationSubmittedAt
-        ? { candidateName: candidate.candidateName, email: candidate.email, positionApplying: candidate.positionApplying }
-        : {};
+      // Applicants sometimes mistype their contact details on the form, so the name, email and phone found in
+      // the resume replace them. The applied-for position stays as submitted.
+      const submitted = candidate.applicationSubmittedAt ? {
+        candidateName: fromResume(candidate.candidateName, fields.candidateName, (a, b) => normalized(a) === normalized(b)),
+        email: fromResume(candidate.email, fields.email, (a, b) => a.toLowerCase() === b.toLowerCase()),
+        phone: fromResume(candidate.phone, fields.phone, (a, b) => a.replace(/\D/g, "") === b.replace(/\D/g, "")),
+        positionApplying: candidate.positionApplying,
+      } : {};
       updated = { ...candidate, ...fields, ...submitted, parseState: "Parsed", parseError: "", updatedAt: new Date().toISOString() };
     } catch (error) {
       updated = {

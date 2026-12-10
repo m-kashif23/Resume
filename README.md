@@ -55,7 +55,7 @@ The browser sends at most 2 MiB per upload request. The server forwards each chu
 
 ## Where files and records go
 
-Share **/apply** with applicants. They can submit a PDF or DOCX resume up to 10 MB without signing in. Rizurf stores the file in the admin Drive and lists the application under **Needs review** with the requested role and dates. Recruiters sign in with Google to review files or shortlist applicants.
+Share **/apply** with applicants. They can submit a PDF or DOCX resume up to 10 MB without signing in. Rizurf stores the file in the admin Drive and lists the application under **Needs review** with the requested role and dates. Recruiters sign in with Google to review files or shortlist applicants. When a recruiter clicks **Read resume** on an application, the name, email and phone number found in the resume replace what the applicant typed (fixing typos), while the applied-for position and dates stay as submitted. The review shows what the applicant originally entered so a recruiter can change it back before saving.
 
 ~~~text
 Rizurf Hiring/

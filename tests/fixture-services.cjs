@@ -207,6 +207,9 @@ const resumes = [
   { candidateName: "Arjun Raman", email: null, phone: null, positionApplying: "Software Intern (inferred)",
     university: "Monash University Malaysia", degree: "BSc Computer Science", skills: ["TypeScript"],
     resumeSummary: "Studies computer science at Monash University Malaysia. Developed a TypeScript application. Contributed to a class project." },
+  { candidateName: "Alex Example", email: "alex@example.test", phone: "+60 12 000 0202", positionApplying: "Data Intern",
+    university: "Universiti Malaya", degree: "BSc Statistics", skills: ["R", "SQL"],
+    resumeSummary: "Studies statistics at Universiti Malaya. Analysed survey data in R. Writes SQL reports." },
 ];
 
 openai.post("/v1/responses").reply(async (_, body) => {

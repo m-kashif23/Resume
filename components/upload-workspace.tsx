@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent, type FormEvent } from "react";
-import { AlertCircle, Check, CloudUpload, FileText, ImagePlus, RotateCcw, Upload } from "lucide-react";
+import { AlertCircle, Check, CloudUpload, FileText, ImagePlus, RefreshCw, RotateCcw, Upload } from "lucide-react";
 import { api, ApiError, json, uploadMedia } from "@/lib/browser-api";
 import { showDate } from "@/lib/dates";
 import type { Candidate, CandidateMatch, ResumeFields } from "@/lib/schemas/candidate";
@@ -12,10 +12,18 @@ import { readResumeForm, ResumeInputs } from "./candidate-form";
 import { Alert, Avatar, Dialog, Spinner } from "./ui";
 import { useVoice } from "./voice-workspace";
 
+type Correction = { label: string; entered: string };
 type Job = {
   id: string; name: string; file?: File; phase: "queued" | "uploading" | "reading" | "review" | "failed" | "saved";
-  progress: number; candidate?: Candidate; error?: string;
+  progress: number; candidate?: Candidate; error?: string; corrections?: Correction[];
 };
+const contactFields = [["candidateName", "Name"], ["email", "Email"], ["phone", "Phone"]] as const;
+
+/** Contact details an applicant typed on the application form that reading the resume replaced. */
+function corrections(before: Candidate | undefined, after: Candidate): Correction[] {
+  if (!before?.applicationSubmittedAt || after.parseState !== "Parsed") return [];
+  return contactFields.flatMap(([key, label]) => before[key] && before[key] !== after[key] ? [{ label, entered: before[key] }] : []);
+}
 type Decision = { action: "new" } | { action: "update"; candidateId: string };
 const phaseLabel: Record<Job["phase"], string> = {
   queued: "Queued", uploading: "Uploading", reading: "Reading", review: "Done · ready for review",
@@ -64,6 +72,7 @@ export function UploadWorkspace({ initial }: { initial?: Candidate }) {
         candidate,
         phase: candidate.parseState === "Failed" ? "failed" : candidate.status === "Needs review" ? "review" : "saved",
         error: candidate.parseError,
+        corrections: corrections(job.candidate, candidate),
       });
     } catch (failure) {
       update(job.id, { phase: "failed", error: (failure as Error).message });
@@ -239,6 +248,16 @@ export function UploadWorkspace({ initial }: { initial?: Candidate }) {
             </div>
             {review.candidate.applicationSubmittedAt && (
               <p className="help-text">Applicant availability {showDate(review.candidate.internshipStart)} – {showDate(review.candidate.internshipEnd)}</p>
+            )}
+            {review.candidate.applicationSubmittedAt && review.candidate.parseState !== "Parsed" && (
+              <p className="help-text">Read resume replaces a mistyped name, email or phone number with the details in the resume.</p>
+            )}
+            {!!review.corrections?.length && (
+              <div className="message info-message" role="status">
+                <RefreshCw size={18} aria-hidden />
+                <div><strong>Updated from the resume.</strong> The applicant entered {review.corrections.map(({ label, entered }) =>
+                  label.toLowerCase() + " “" + entered + "”").join(", ")}. Check the details below before saving.</div>
+              </div>
             )}
             {review.error && <p className="help-text">{review.error}</p>}
             <ResumeInputs key={review.candidate.updatedAt} value={pendingFields || review.candidate} />

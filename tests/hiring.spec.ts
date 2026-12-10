@@ -276,7 +276,7 @@ test("signed-out application, private resume review and responsive shortlist lay
     expect((await anonymous.cookies()).some(({ name }) => name.includes("session-token"))).toBe(false);
 
     const fields = {
-      candidateName: "Alex Example", email: "alex@example.test", positionApplying: "Research Intern",
+      candidateName: "Alex Exampel", email: "alex@exmple.test", positionApplying: "Research Intern",
       internshipStart: "2027-03-15", internshipEnd: "2027-08-31",
     };
     await apply.getByLabel("Full name").fill(fields.candidateName);
@@ -289,7 +289,9 @@ test("signed-out application, private resume review and responsive shortlist lay
     await expect(apply.getByRole("alert").filter({ hasText: "The end date must be on or after the start date." })).toBeVisible();
     await apply.getByLabel("Internship end date").fill(fields.internshipEnd);
 
-    const resumeFile = await docx("Alex Example application resume for the Research Intern position.");
+    // The applicant mistyped their name and email on the form; the resume has the correct details and a phone number.
+    const fromResume = { candidateName: "Alex Example", email: "alex@example.test", phone: "+60 12 000 0202" };
+    const resumeFile = await docx("Alex Example | alex@example.test | +60 12 000 0202 | Statistics student applying for the Research Intern position.");
     const upload = apply.getByLabel("Resume", { exact: true });
     await upload.setInputFiles({ name: "resume.txt", mimeType: "text/plain", buffer: Buffer.from("Example") });
     await submit.click();
@@ -350,7 +352,7 @@ test("signed-out application, private resume review and responsive shortlist lay
     await signIn(team, teamAddress, "Team Member");
     const recruiter = await team.newPage();
     await recruiter.goto("/dashboard");
-    const card = recruiter.getByRole("link", { name: /Alex Example.*Research Intern|Research Intern.*Alex Example/ });
+    const card = recruiter.getByRole("link", { name: /Alex Exampel.*Research Intern|Research Intern.*Alex Exampel/ });
     await expect(card).toContainText("Needs review");
     await card.click();
     await expect(recruiter.getByRole("heading", { name: fields.candidateName, exact: true })).toBeVisible();
@@ -363,6 +365,25 @@ test("signed-out application, private resume review and responsive shortlist lay
     const download = await team.request.get(documentLink + "?download=1");
     expect(download.status()).toBe(200);
     expect(await download.body()).toEqual(resumeFile);
+
+    await recruiter.getByRole("link", { name: "Review resume", exact: true }).click();
+    const reading = recruiter.getByRole("dialog", { name: "Review resume" });
+    await expect(reading.getByLabel("Email", { exact: true })).toHaveValue(fields.email);
+    await expect(reading.getByText(/replaces a mistyped name, email or phone number/)).toBeVisible();
+    await reading.getByRole("button", { name: "Read resume" }).click();
+    await expect(reading.getByLabel("Name", { exact: true })).toHaveValue(fromResume.candidateName);
+    await expect(reading.getByLabel("Email", { exact: true })).toHaveValue(fromResume.email);
+    await expect(reading.getByLabel("Phone", { exact: true })).toHaveValue(fromResume.phone);
+    await expect(reading.getByLabel("Position", { exact: true })).toHaveValue(fields.positionApplying);
+    const notice = reading.getByRole("status").filter({ hasText: "Updated from the resume." });
+    await expect(notice).toContainText(fields.email);
+    await expect(notice).toContainText(fields.candidateName);
+    await reading.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect(records(await snapshot(), "Candidates").find((row) => row.id === application.id)).toMatchObject({
+      ...fromResume, positionApplying: fields.positionApplying, status: "Needs review", parseState: "Parsed",
+      internshipStart: fields.internshipStart, internshipEnd: fields.internshipEnd,
+    });
+    await recruiter.goto("/candidates/" + application.id);
 
     await recruiter.route("**/api/voice", async (route) => {
       if (route.request().method() !== "POST") { await route.continue(); return; }
@@ -419,7 +440,7 @@ test("signed-out application, private resume review and responsive shortlist lay
     await save.click();
     await expect(recruiter.getByText("Shortlisted", { exact: true })).toBeVisible();
     const updated = records(await snapshot(), "Candidates").find((row) => row.id === application.id);
-    expect(updated).toMatchObject({ ...fields, status: "Shortlisted", resumeFileId: application.resumeFileId });
+    expect(updated).toMatchObject({ ...fields, ...fromResume, status: "Shortlisted", resumeFileId: application.resumeFileId });
   } finally {
     await Promise.all([anonymous.close(), team.close()]);
   }
