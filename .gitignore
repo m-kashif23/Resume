@@ -4,6 +4,7 @@ out/
 .vercel/
 .env*
 !.env.example
+sk-*.txt
 *.tsbuildinfo
 next-env.d.ts
 playwright-report/
